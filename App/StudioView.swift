@@ -356,7 +356,10 @@ private struct InspectorPanel: View {
                     slider("Depth", value: layer.depth, in: 0...1, help: "How far it moves with the pointer") { $0.depth = $1 }
                     slider("Size", value: layer.scale, in: SceneDocument.scaleRange.lowerBound...2,
                            help: "Also: drag the corner on the canvas, or pinch") { $0.scale = $1 }
-                    LabeledContent("Position") {
+                    // The canvas does this by dragging; the sliders keep it reachable from the keyboard.
+                    slider("Across", value: layer.x, in: -1...1, help: "Move left or right (or drag it on the canvas)") { $0.x = $1 }
+                    slider("Down", value: layer.y, in: -1...1, help: "Move up or down (or drag it on the canvas)") { $0.y = $1 }
+                    LabeledContent("Placement") {
                         Button("Reset") { studio.editSelectedLayer { $0.x = 0; $0.y = 0; $0.scale = 1 } }
                             .disabled(layer.x == 0 && layer.y == 0 && layer.scale == 1)
                     }
