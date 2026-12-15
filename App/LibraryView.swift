@@ -168,7 +168,7 @@ struct LibraryView: View {
 
     /// Starts the picture wizard, which builds a parallax scene and opens it in the Studio.
     private func newScene() {
-        guard let image = pickImages(multiple: false)?.first else { return }
+        guard let image = pickImages(multiple: false, message: "Choose a picture to bring to life.")?.first else { return }
         wizard = WizardRequest(image: image)
     }
 

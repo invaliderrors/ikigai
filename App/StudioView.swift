@@ -381,6 +381,12 @@ private struct LayersPanel: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Replace Picture…") {
+                            studio.selection = index
+                            replacePicture(studio)
+                        }
+                    }
                     .listRowBackground(selected ? Theme.tungstenTint.clipShape(.rect(cornerRadius: 8)).padding(.horizontal, 6) : nil)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -397,7 +403,7 @@ private struct LayersPanel: View {
 
             HStack(spacing: 6) {
                 Button("Add Layer", systemImage: "plus") {
-                    if let images = pickImages(multiple: true) { studio.addLayers(images) }
+                    if let images = pickImages(multiple: true, message: "Choose pictures to add as layers.") { studio.addLayers(images) }
                 }
                 .labelStyle(.iconOnly)
                 .help("Add pictures as new layers on top")
@@ -457,6 +463,10 @@ private struct InspectorPanel: View {
         Form {
             if let layer = studio.selectedLayer {
                 Section("Layer") {
+                    LabeledContent("Picture") {
+                        Button("Replace…") { replacePicture(studio) }
+                    }
+                    .help("Use another picture for this layer, keeping its depth, motion, mask and placement")
                     slider("Depth", value: layer.depth, in: 0...1, help: "How far it moves with the pointer") { $0.depth = $1 }
                     slider("Size", value: layer.scale, in: SceneDocument.scaleRange.lowerBound...2,
                            help: "Also: drag the corner on the canvas, or pinch") { $0.scale = $1 }
@@ -475,7 +485,9 @@ private struct InspectorPanel: View {
                                 .disabled(layer.effect == .none || studio.painting)
                                 .help(layer.effect == .none ? "Choose a motion first" : "Paint where the motion happens, on the canvas")
                             Button(layer.mask == nil ? "Choose…" : "Change…") {
-                                if let image = pickImages(multiple: false)?.first { studio.setMask(image) }
+                                if let image = pickImages(multiple: false, message: "Choose a black-and-white mask picture.")?.first {
+                                    studio.setMask(image)
+                                }
                             }
                             .help("Use a black-and-white picture: the motion happens where it's white")
                             if layer.mask != nil { Button("Remove") { studio.setMask(nil) } }
@@ -523,12 +535,17 @@ private struct InspectorPanel: View {
 }
 
 /// Asks for pictures with the standard open panel.
-@MainActor func pickImages(multiple: Bool) -> [URL]? {
+@MainActor func pickImages(multiple: Bool, message: String) -> [URL]? {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.image]
     panel.allowsMultipleSelection = multiple
-    panel.message = multiple ? "Choose pictures to add as layers." : "Choose a black-and-white mask picture."
+    panel.message = message
     return panel.runModal() == .OK ? panel.urls : nil
+}
+
+/// Swaps the selected layer's picture for one the person chooses.
+@MainActor private func replacePicture(_ studio: StudioModel) {
+    if let image = pickImages(multiple: false, message: "Choose a picture for this layer.")?.first { studio.replacePicture(image) }
 }
 
 extension FocusedValues {
