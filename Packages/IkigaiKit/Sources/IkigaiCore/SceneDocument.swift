@@ -16,6 +16,21 @@ public struct SceneDocument: Codable, Hashable, Sendable {
 
     public enum Effect: String, Codable, Sendable, CaseIterable {
         case none, sway, ripple, wave, shake, scroll
+
+        /// The name people see.
+        public var title: String { self == .none ? "Still" : rawValue.capitalized }
+
+        /// What it looks like and what it suits, in one line.
+        public var summary: String {
+            switch self {
+            case .none: "No motion of its own; it still moves with the pointer."
+            case .sway: "Bends gently, more toward the top: trees, grass, hanging lights."
+            case .ripple: "Small shimmering waves: water, reflections."
+            case .wave: "A slow swell travelling sideways: cloth, flags, tall grass."
+            case .shake: "A fine trembling: heat haze, fire, distant air."
+            case .scroll: "Drifts sideways and wraps around: clouds, fog, stars."
+            }
+        }
     }
 
     public enum ParticleStyle: String, Codable, Sendable, CaseIterable {
