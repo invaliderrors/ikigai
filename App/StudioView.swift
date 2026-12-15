@@ -85,12 +85,13 @@ private struct StudioEditor: View {
     private var canvas: some View {
         VStack(spacing: 12) {
             ScenePreview(host: studio.preview)
-                .aspectRatio(screenAspect, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.08)))
+                .overlay { LayerHandles(studio: studio) }
+                .aspectRatio(screenAspect, contentMode: .fit)
                 .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
                 .accessibilityLabel("Scene preview")
-            Text("Move the pointer over your screen to see parallax.")
+            Text("Drag a layer to move it; drag its corner or pinch to resize. Move the pointer to see parallax.")
                 .font(.system(size: 12)).foregroundStyle(Theme.screen3)
         }
         .padding(28)
@@ -121,6 +122,138 @@ struct ScenePreview: NSViewRepresentable {
         view.frame = container.bounds
         view.autoresizingMask = [.width, .height]
         container.addSubview(view)
+    }
+}
+
+/// Direct manipulation on the canvas: the selected layer's outline, dragging to move, a corner handle and
+/// pinch to resize. A drag that starts outside the selected layer picks the topmost layer under the pointer.
+private struct LayerHandles: View {
+    @Bindable var studio: StudioModel
+    @State private var start: (x: Double, y: Double, scale: Double)?
+    /// For resizing: the layer's centre on the canvas and the pointer's distance from it when the drag began.
+    @State private var resizeAnchor: (centre: CGPoint, distance: CGFloat)?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(.rect)
+                    .gesture(moveGesture(size))
+                    .simultaneousGesture(SpatialTapGesture().onEnded { pick(at: $0.location, size) })
+                    .simultaneousGesture(magnifyGesture)
+                if let frame = selectedFrame(size) {
+                    Rectangle()
+                        .strokeBorder(Theme.tungsten.opacity(0.9), lineWidth: 1.5)
+                        .frame(width: frame.width, height: frame.height)
+                        .offset(x: frame.minX, y: frame.minY)
+                        .allowsHitTesting(false)
+                    Circle()
+                        .fill(Theme.tungsten)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.4)))
+                        .frame(width: 14, height: 14)
+                        .contentShape(.rect.inset(by: -8))
+                        // Kept on the canvas when the layer is bigger than it; resizing goes by distance from the
+                        // layer's centre, so the handle needn't be exactly on the corner.
+                        .offset(x: min(max(frame.maxX, 10), size.width - 10) - 7, y: min(max(frame.maxY, 10), size.height - 10) - 7)
+                        .gesture(resizeGesture(frame))
+                        .help("Drag to resize")
+                        .accessibilityLabel("Resize layer")
+                }
+            }
+        }
+        .coordinateSpace(.named(Self.space))  // the handle moves while it's dragged, so measure in the canvas
+        .clipped()
+    }
+
+    private static let space = "canvas"
+
+    /// The selected layer's visible pixels on the canvas, before parallax.
+    private func selectedFrame(_ size: CGSize) -> CGRect? {
+        guard let index = studio.selection else { return nil }
+        return frame(of: index, size)
+    }
+
+    private func frame(of index: Int, _ size: CGSize) -> CGRect? {
+        guard studio.document.layers.indices.contains(index),
+              let bounds = studio.preview?.visibleBounds(ofLayer: index), !bounds.isEmpty else { return nil }
+        let layer = studio.document.layers[index]
+        let placed = SceneDocument.Layer.placed(bounds, x: layer.x, y: layer.y, scale: layer.scale, depth: layer.depth)
+        return CGRect(x: placed.minX * size.width, y: placed.minY * size.height,
+                      width: placed.width * size.width, height: placed.height * size.height)
+    }
+
+    /// Selects the topmost layer with solid pixels under the point; clicks on empty space change nothing.
+    private func pick(at point: CGPoint, _ size: CGSize) {
+        if let hit = studio.document.layers.indices.reversed().first(where: { isVisible($0, at: point, size) }) {
+            studio.selection = hit
+        }
+    }
+
+    private func isVisible(_ index: Int, at point: CGPoint, _ size: CGSize) -> Bool {
+        guard let host = studio.preview, studio.document.layers.indices.contains(index) else { return false }
+        let layer = studio.document.layers[index]
+        let picture = SceneDocument.Layer.picturePoint(at: CGPoint(x: point.x / size.width, y: point.y / size.height),
+                                                       x: layer.x, y: layer.y, scale: layer.scale, depth: layer.depth)
+        return host.layer(index, isVisibleAt: picture)
+    }
+
+    private func moveGesture(_ size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { drag in
+                if start == nil {
+                    // Grabbing the selected layer by its own pixels moves it, even under other layers.
+                    if studio.selection.map({ !isVisible($0, at: drag.startLocation, size) }) ?? true { pick(at: drag.startLocation, size) }
+                    guard let layer = studio.selectedLayer else { return }
+                    start = (layer.x, layer.y, layer.scale)
+                }
+                guard let start else { return }
+                studio.editSelectedLayer {
+                    $0.x = min(max(start.x + drag.translation.width / size.width, -1), 1)
+                    $0.y = min(max(start.y + drag.translation.height / size.height, -1), 1)
+                }
+            }
+            .onEnded { _ in start = nil }
+    }
+
+    /// Scales with the pointer's distance from the layer's centre, so the corner follows the pointer.
+    private func resizeGesture(_ frame: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+            .onChanged { drag in
+                if start == nil {
+                    guard let layer = studio.selectedLayer else { return }
+                    start = (layer.x, layer.y, layer.scale)
+                    let centre = CGPoint(x: frame.midX, y: frame.midY)
+                    resizeAnchor = (centre, max(hypot(drag.startLocation.x - centre.x, drag.startLocation.y - centre.y), 1))
+                }
+                guard let start, let anchor = resizeAnchor else { return }
+                let distance = hypot(drag.location.x - anchor.centre.x, drag.location.y - anchor.centre.y)
+                setScale(start.scale * distance / anchor.distance, from: start)
+            }
+            .onEnded { _ in start = nil; resizeAnchor = nil }
+    }
+
+    private var magnifyGesture: some Gesture {
+        MagnifyGesture()
+            .onChanged { pinch in
+                if start == nil, let layer = studio.selectedLayer { start = (layer.x, layer.y, layer.scale) }
+                if let start { setScale(start.scale * pinch.magnification, from: start) }
+            }
+            .onEnded { _ in start = nil }
+    }
+
+    /// Resizes around the layer's own centre: scale works around the screen's centre, so the position is
+    /// moved to keep the layer's visible middle where it was.
+    private func setScale(_ value: Double, from start: (x: Double, y: Double, scale: Double)) {
+        guard let index = studio.selection, let bounds = studio.preview?.visibleBounds(ofLayer: index),
+              let layer = studio.selectedLayer else { return }
+        let range = SceneDocument.scaleRange
+        let scale = min(max(value, range.lowerBound), range.upperBound)
+        let overscan = SceneDocument.Layer.overscan(depth: layer.depth)
+        studio.editSelectedLayer {
+            $0.scale = scale
+            $0.x = min(max(start.x + (bounds.midX - 0.5) * overscan * (start.scale - scale), -1), 1)
+            $0.y = min(max(start.y + (bounds.midY - 0.5) * overscan * (start.scale - scale), -1), 1)
+        }
     }
 }
 
@@ -228,6 +361,16 @@ private struct InspectorPanel: View {
             if let layer = studio.selectedLayer {
                 Section("Layer") {
                     slider("Depth", value: layer.depth, in: 0...1, help: "How far it moves with the pointer") { $0.depth = $1 }
+                    slider("Size", value: layer.scale, in: SceneDocument.scaleRange.lowerBound...2,
+                           help: "Also: drag the corner on the canvas, or pinch") { $0.scale = $1 }
+                    // The canvas does this by dragging; the sliders keep it reachable from the keyboard.
+                    slider("Across", value: layer.x, in: -1...1, help: "Move left or right (or drag it on the canvas)") { $0.x = $1 }
+                    slider("Down", value: layer.y, in: -1...1, help: "Move up or down (or drag it on the canvas)") { $0.y = $1 }
+                    LabeledContent("Placement") {
+                        Button("Reset") { studio.editSelectedLayer { $0.x = 0; $0.y = 0; $0.scale = 1 } }
+                            .disabled(layer.x == 0 && layer.y == 0 && layer.scale == 1)
+                    }
+                    .help("Put the layer back where it was made, at full size")
                     Picker("Motion", selection: Binding(get: { layer.effect }, set: { value in studio.editSelectedLayer { $0.effect = value } })) {
                         ForEach(SceneDocument.Effect.allCases, id: \.self) { effect in
                             Text(effect == .none ? "None" : effect.rawValue.capitalized).tag(effect)

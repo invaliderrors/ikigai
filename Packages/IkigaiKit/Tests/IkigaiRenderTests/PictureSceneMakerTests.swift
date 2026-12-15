@@ -42,3 +42,20 @@ struct PictureSceneMakerTests {
         #expect(try SceneDocument.resolve(scene, folder: prepared.folder, package: prepared.folder).layers.count == 1)
     }
 }
+
+struct AlphaMapTests {
+    @Test func picksOnlyWhereThePictureIsSolid() throws {
+        // A transparent picture with an opaque square in its top-left quarter.
+        let context = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 100, width: 200, height: 100))  // CoreGraphics' y runs up: this is the top half
+        let map = try #require(AlphaMap(of: context.makeImage()!))
+        #expect(map.isVisible(at: CGPoint(x: 0.25, y: 0.25)))
+        #expect(!map.isVisible(at: CGPoint(x: 0.75, y: 0.25)))
+        #expect(!map.isVisible(at: CGPoint(x: 0.25, y: 0.75)))
+        #expect(!map.isVisible(at: CGPoint(x: -0.1, y: 0.25)))  // off the picture
+        let bounds = map.bounds(padding: 0)  // within a pixel of the square: its downscaled edge is soft
+        #expect(bounds.origin == .zero && abs(bounds.width - 0.5) < 0.01 && abs(bounds.height - 0.5) < 0.01)
+    }
+}

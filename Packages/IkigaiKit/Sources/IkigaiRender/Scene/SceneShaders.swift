@@ -20,6 +20,8 @@ enum SceneShaders {
         float overscan;    // >1 so parallax never reveals an edge
         int effect;        // 0 none, 1 sway, 2 ripple, 3 wave, 4 shake, 5 scroll
         float glow;        // glow intensity, for glow_fragment
+        float2 offset;     // the layer's position, in fractions of the screen (y down)
+        float scale;       // its size around the screen's centre
     };
 
     struct ParticleUniforms {
@@ -33,12 +35,13 @@ enum SceneShaders {
     constexpr sampler linearClamp(filter::linear, address::clamp_to_edge);
     constexpr sampler linearRepeatX(filter::linear, s_address::repeat, t_address::clamp_to_edge);
 
-    // A quad covering only the layer's visible part, enlarged by overscan and shifted by parallax.
+    // A quad covering only the layer's visible part, placed and sized, enlarged by overscan and shifted by
+    // parallax. SceneDocument.Layer.placed is the same placement on the CPU (the Studio's outline).
     vertex VOut layer_vertex(uint vid [[vertex_id]], constant LayerUniforms &u [[buffer(0)]]) {
         float2 uv = float2((vid & 1) ? u.bounds.z : u.bounds.x, (vid & 2) ? u.bounds.w : u.bounds.y);
         float2 clip = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
         VOut out;
-        out.position = float4(clip * u.overscan - u.parallax * u.depth * 0.03, 0.0, 1.0);
+        out.position = float4(clip * u.overscan * u.scale + float2(u.offset.x, -u.offset.y) * 2.0 - u.parallax * u.depth * 0.03, 0.0, 1.0);
         out.uv = uv;
         out.tint = float4(1.0);
         return out;
