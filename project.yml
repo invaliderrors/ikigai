@@ -22,9 +22,12 @@ targets:
     platform: macOS
     sources:
       - path: App
-        excludes: [Resources/StarterPack/**]
+        excludes: [Resources/StarterPack/**, Resources/Templates/**]
       # A folder reference, copied as is: each wallpaper keeps its own folder (and its own index.html).
       - path: App/Resources/StarterPack
+        type: folder
+        buildPhase: resources
+      - path: App/Resources/Templates
         type: folder
         buildPhase: resources
     dependencies:
