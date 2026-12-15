@@ -270,6 +270,12 @@ public struct WallpaperLibrary: Sendable {
         return try update(installed, title: installed.manifest.title, tags: [Self.creationsTag])
     }
 
+    /// A new scene copied from a template folder (a scene.json and its images), named after the template.
+    public func createScene(fromTemplate folder: URL) throws -> InstalledWallpaper {
+        let installed = try importSceneFolder(at: folder)
+        return try update(installed, title: installed.manifest.title, tags: [Self.creationsTag])
+    }
+
     /// Copies an image into a scene's folder and returns the name to use in scene.json.
     public func addImage(_ image: URL, to wallpaper: InstalledWallpaper) throws -> String {
         try checkImage(image)

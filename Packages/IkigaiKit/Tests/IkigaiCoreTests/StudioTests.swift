@@ -22,6 +22,28 @@ struct StudioTests {
         #expect(library.load().wallpapers.map(\.id) == [scene.id])
     }
 
+    /// The templates bundled with the app, found from this file so the test needs no app bundle.
+    static let templates = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent().appending(path: "App/Resources/Templates")
+
+    @Test func everyBundledTemplateBecomesAValidCreation() throws {
+        let folders = try FileManager.default.contentsOfDirectory(at: Self.templates, includingPropertiesForKeys: nil)
+            .filter(\.hasDirectoryPath)
+        #expect(folders.count == 3)
+        let library = WallpaperLibrary(root: sandbox.appending(path: "Templates"), importLimit: 20_000_000)
+        for folder in folders {
+            let scene = try library.createScene(fromTemplate: folder)
+            #expect(scene.manifest.title == folder.lastPathComponent)
+            #expect(scene.manifest.tags == [WallpaperLibrary.creationsTag])
+            // Every image and mask it names is there, and it's the current format.
+            let resolved = try SceneDocument.load(entry: scene.entryURL, package: scene.packageURL)
+            #expect(resolved.layers.count >= 3)
+            #expect(try library.scene(of: scene).version == SceneDocument.currentVersion)
+        }
+        #expect(library.load().wallpapers.count == 3)
+    }
+
     @Test func addingImagesNeverOverwrites() throws {
         let scene = try library.createScene(from: try image("sky.png"))
         #expect(try library.addImage(try image("sky.png"), to: scene) == "sky-2.png")
