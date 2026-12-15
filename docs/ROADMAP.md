@@ -40,7 +40,7 @@ Each phase ends with something usable. Later phases may be reordered; earlier on
 - [x] Undo and redo, with slider drags as single steps
 - [x] Canvas with direct manipulation: drag to move, corner handle or pinch to resize, click to pick a layer
 - [x] Mask brush: paint or erase where a layer's motion happens, each stroke undoable
-- Effect browser with live thumbnails
+- [x] Effect browser: a tile per effect with a drawing of its motion; hover plays it on the canvas, click applies
 - [x] One-image wizard: subject lifting (Vision), background fill, four looks, automatic parallax layers
 - Depth estimation (Core ML) for more than two planes, if the two-layer result needs it
 - Templates and starter scenes

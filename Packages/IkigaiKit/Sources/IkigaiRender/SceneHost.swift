@@ -76,6 +76,12 @@ import OSLog
         renderer.layers.indices.contains(index) && renderer.layers[index].alpha?.isVisible(at: point) == true
     }
 
+    /// Shows one layer with another effect until the next `applyLive`, for trying effects before choosing one.
+    public func tryEffect(_ effect: SceneDocument.Effect, onLayer index: Int) {
+        guard renderer.layers.indices.contains(index) else { return }
+        renderer.layers[index].effect = SceneLayer.Effect(effect)
+    }
+
     /// Applies an edited scene without reloading: depth, effect, glow strength, placement and particles change in place.
     /// A changed mask is loaded in place. Returns false when the edit needs other new textures (images, blur,
     /// grade, glow turned on or off, scroll's full-width bounds); the caller then builds a new host.

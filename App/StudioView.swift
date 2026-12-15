@@ -440,7 +440,7 @@ private struct LayerRow: View {
     }
 
     private var summary: String {
-        var parts = [layer.effect == .none ? "Still" : layer.effect.rawValue.capitalized]
+        var parts = [layer.effect.title]
         if layer.blur > 0 { parts.append("Blur") }
         if layer.glow > 0 { parts.append("Glow") }
         if layer.mask != nil { parts.append("Mask") }
@@ -468,11 +468,7 @@ private struct InspectorPanel: View {
                             .disabled(layer.x == 0 && layer.y == 0 && layer.scale == 1)
                     }
                     .help("Put the layer back where it was made, at full size")
-                    Picker("Motion", selection: Binding(get: { layer.effect }, set: { value in studio.editSelectedLayer { $0.effect = value } })) {
-                        ForEach(SceneDocument.Effect.allCases, id: \.self) { effect in
-                            Text(effect == .none ? "None" : effect.rawValue.capitalized).tag(effect)
-                        }
-                    }
+                    EffectBrowser(studio: studio, current: layer.effect)
                     LabeledContent("Mask") {
                         HStack {
                             Button(studio.painting ? "Painting" : "Paint") { studio.beginPainting(aspect: canvasAspect) }

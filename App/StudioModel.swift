@@ -81,6 +81,12 @@ import Observation
         scheduleSave()
     }
 
+    /// Plays an effect on the selected layer without changing the scene; nil puts the scene's own back.
+    func tryEffect(_ effect: SceneDocument.Effect?) {
+        guard let selection else { return }
+        if let effect { preview?.tryEffect(effect, onLayer: selection) } else if let resolved { _ = preview?.applyLive(resolved) }
+    }
+
     // MARK: Painting masks
 
     /// Starts painting the selected layer's mask. `aspect` is the canvas's width over height, so a round
