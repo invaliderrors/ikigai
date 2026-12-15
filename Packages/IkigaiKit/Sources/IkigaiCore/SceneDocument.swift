@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A scene wallpaper's `scene.json`: image layers back to front, each with depth, an optional masked
@@ -6,9 +7,10 @@ import Foundation
 /// change when scenes grow.
 ///
 /// Version 2 added wave, shake and scroll, per-layer blur and glow, the grade, and particle styles.
-/// Version 1 files read unchanged.
+/// Version 3 added each layer's position and size. Older files read unchanged.
 public struct SceneDocument: Codable, Hashable, Sendable {
-    public static let currentVersion = 2
+    public static let currentVersion = 3
+    public static let scaleRange = 0.1...4.0
     public static let maxLayers = 32
     public static let maxParticles = 5000
 
@@ -31,14 +33,35 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         public var blur: Double
         /// 0...1, a soft pulsing bloom drawn over the layer.
         public var glow: Double
+        /// Where the picture sits, in fractions of the screen (0.1 is a tenth of its width or height; y runs down).
+        public var x: Double
+        public var y: Double
+        /// Size around the screen's centre; 1 fills the screen as the picture was made.
+        public var scale: Double
 
-        public init(image: String, depth: Double = 0, effect: Effect = .none, mask: String? = nil, blur: Double = 0, glow: Double = 0) {
+        public init(image: String, depth: Double = 0, effect: Effect = .none, mask: String? = nil, blur: Double = 0, glow: Double = 0,
+                    x: Double = 0, y: Double = 0, scale: Double = 1) {
             self.image = image
             self.depth = depth
             self.effect = effect
             self.mask = mask
             self.blur = blur
             self.glow = glow
+            self.x = x
+            self.y = y
+            self.scale = scale
+        }
+
+        /// How much bigger than the screen a layer is drawn so parallax never shows its edge.
+        public static func overscan(depth: Double) -> Double { 1 + 0.03 * depth }
+
+        /// Where part of the picture (in 0...1 picture coordinates, origin top-left) lands on screen, in the same
+        /// coordinates, before parallax. The renderer draws with the same placement.
+        public static func placed(_ rect: CGRect, x: Double, y: Double, scale: Double, depth: Double) -> CGRect {
+            let s = CGFloat(scale * overscan(depth: depth))
+            let minX: CGFloat = 0.5 + (rect.minX - 0.5) * s + CGFloat(x)
+            let minY: CGFloat = 0.5 + (rect.minY - 0.5) * s + CGFloat(y)
+            return CGRect(x: minX, y: minY, width: rect.width * s, height: rect.height * s)
         }
 
         // Everything but `image` is optional in the file, so hand-written scenes stay short.
@@ -50,6 +73,9 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             mask = try c.decodeIfPresent(String.self, forKey: .mask)
             blur = try c.decodeIfPresent(Double.self, forKey: .blur) ?? 0
             glow = try c.decodeIfPresent(Double.self, forKey: .glow) ?? 0
+            x = try c.decodeIfPresent(Double.self, forKey: .x) ?? 0
+            y = try c.decodeIfPresent(Double.self, forKey: .y) ?? 0
+            scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 1
         }
     }
 
@@ -115,6 +141,9 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             public var effect: Effect
             public var blur: Double
             public var glow: Double
+            public var x: Double
+            public var y: Double
+            public var scale: Double
         }
         public var layers: [Layer]
         public var particles: Int
@@ -148,10 +177,13 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         }
         func unit(_ value: Double) -> Double { value.isFinite ? min(max(value, 0), 1) : 0 }
         func grade(_ value: Double) -> Double { value.isFinite ? min(max(value, 0), 2) : 1 }
+        func offset(_ value: Double) -> Double { value.isFinite ? min(max(value, -1), 1) : 0 }
+        func size(_ value: Double) -> Double { value.isFinite ? min(max(value, scaleRange.lowerBound), scaleRange.upperBound) : 1 }
 
         let layers = try scene.layers.map { layer in
             Resolved.Layer(image: try file(layer.image), mask: try layer.mask.map(file), depth: unit(layer.depth),
-                           effect: layer.effect, blur: unit(layer.blur), glow: unit(layer.glow))
+                           effect: layer.effect, blur: unit(layer.blur), glow: unit(layer.glow),
+                           x: offset(layer.x), y: offset(layer.y), scale: size(layer.scale))
         }
         return Resolved(layers: layers, particles: min(max(scene.particles, 0), maxParticles), particleStyle: scene.particleStyle,
                         grade: Grade(brightness: grade(scene.grade.brightness), contrast: grade(scene.grade.contrast),

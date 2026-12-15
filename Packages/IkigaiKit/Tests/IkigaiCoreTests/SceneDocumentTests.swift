@@ -46,6 +46,26 @@ struct SceneDocumentTests {
         #expect(resolved.grade == SceneDocument.Grade(brightness: 1.1, contrast: 2, saturation: 0))
     }
 
+    @Test func version3ReadsPlacementAndClampsIt() throws {
+        let folder = try sceneFolder(#"{"version": 3, "layers": [{"image": "sky.png", "x": 0.25, "y": -7, "scale": 99}, {"image": "trees.png"}]}"#)
+        let scene = try library.importSceneFolder(at: folder)
+        let layers = try SceneDocument.load(entry: scene.entryURL, package: scene.packageURL).layers
+        #expect(layers[0].x == 0.25)
+        #expect(layers[0].y == -1)
+        #expect(layers[0].scale == SceneDocument.scaleRange.upperBound)
+        #expect(layers[1].x == 0 && layers[1].y == 0 && layers[1].scale == 1)  // absent: where it was made
+    }
+
+    @Test func placementMatchesTheRenderer() {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        #expect(SceneDocument.Layer.placed(whole, x: 0, y: 0, scale: 1, depth: 0) == whole)
+        // Half size, nudged right: centred on 0.5 + 0.1.
+        let half = SceneDocument.Layer.placed(whole, x: 0.1, y: 0, scale: 0.5, depth: 0)
+        #expect(abs(half.midX - 0.6) < 1e-9 && abs(half.width - 0.5) < 1e-9)
+        // Depth adds a little overscan so parallax never shows an edge.
+        #expect(SceneDocument.Layer.placed(whole, x: 0, y: 0, scale: 1, depth: 1).width > 1)
+    }
+
     @Test func version1FilesReadWithDefaults() throws {
         let folder = try sceneFolder(#"{"version": 1, "layers": [{"image": "sky.png"}]}"#)
         let scene = try library.importSceneFolder(at: folder)
@@ -67,8 +87,8 @@ struct SceneDocumentTests {
         #expect(throws: SceneDocument.Failure.missingFile("nope.png")) { try SceneDocument.load(entry: entry, package: package) }
 
         // A newer file may use effects this build doesn't know; it must say "newer", not "unreadable".
-        try Data(#"{"version": 3, "layers": [{"image": "sky.png", "effect": "warp-drive"}]}"#.utf8).write(to: entry)
-        #expect(throws: SceneDocument.Failure.newerVersion(found: 3, supported: 2)) { try SceneDocument.load(entry: entry, package: package) }
+        try Data(#"{"version": 4, "layers": [{"image": "sky.png", "effect": "warp-drive"}]}"#.utf8).write(to: entry)
+        #expect(throws: SceneDocument.Failure.newerVersion(found: 4, supported: 3)) { try SceneDocument.load(entry: entry, package: package) }
 
         try Data(#"{"version": 1, "layers": []}"#.utf8).write(to: entry)
         #expect(throws: SceneDocument.Failure.noLayers) { try SceneDocument.load(entry: entry, package: package) }
