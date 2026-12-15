@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var choosingFiles = false
     @State private var dropTargeted = false
     @State private var wizard: WizardRequest?
+    @State private var choosingTemplate = false
 
     private var selected: InstalledWallpaper? { model.wallpaper(id: selection) }
 
@@ -82,16 +83,18 @@ struct LibraryView: View {
                 Menu {
                     Button("Import…") { choosingFiles = true }
                     Button("New Scene from Image…") { newScene() }
+                    Button("New Scene from Template…") { choosingTemplate = true }
                 } label: {
                     Label("New", systemImage: "plus")
                 } primaryAction: {
                     choosingFiles = true
                 }
-                .help("Import a wallpaper, or start a scene from a picture")
+                .help("Import a wallpaper, or start a scene from a picture or a template")
             }
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search wallpapers")
         .sheet(item: $wizard) { PictureWizard(request: $0) }
+        .sheet(isPresented: $choosingTemplate) { TemplatePicker() }
         .task {
             if let image = model.pendingWizardImage {
                 model.pendingWizardImage = nil
