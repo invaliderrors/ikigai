@@ -23,10 +23,12 @@ public struct SceneLayer {
     /// Position (fractions of the screen, y down) and size around the screen's centre, as in the scene file.
     public var offset: SIMD2<Float>
     public var scale: Float
+    /// Where the picture has visible pixels, for picking it with the pointer; nil when not measured.
+    public var alpha: AlphaMap?
 
     public init(texture: MTLTexture, depth: Float, effect: Effect = .none, mask: MTLTexture? = nil,
                 bounds: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), glowTexture: MTLTexture? = nil, glow: Float = 0,
-                offset: SIMD2<Float> = .zero, scale: Float = 1) {
+                offset: SIMD2<Float> = .zero, scale: Float = 1, alpha: AlphaMap? = nil) {
         self.texture = texture
         self.depth = depth
         self.effect = effect
@@ -36,6 +38,7 @@ public struct SceneLayer {
         self.glow = glow
         self.offset = offset
         self.scale = scale
+        self.alpha = alpha
     }
 
     /// A Gaussian-blurred copy, for depth of field and glow; done once at load, on the GPU through Core Image.
@@ -63,16 +66,39 @@ public struct SceneLayer {
     }
 
     /// The rectangle of an image with any visible pixels, padded so effects that move pixels
-    /// (sway, ripple) aren't clipped. Measured once at load on a small copy of the alpha channel.
+    /// (sway, ripple) aren't clipped.
     public static func visibleBounds(of image: CGImage, padding: CGFloat = 0.02) -> CGRect {
-        let (w, h) = (256, 160)
+        AlphaMap(of: image)?.bounds(padding: padding) ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+    }
+}
+
+/// A small copy of a picture's alpha channel, measured once at load: where it has visible pixels.
+public struct AlphaMap: Sendable {
+    static let width = 256, height = 160
+    /// Rows run top to bottom.
+    let values: [UInt8]
+
+    public init?(of image: CGImage) {
+        let (w, h) = (Self.width, Self.height)
         guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
                                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue),
-              let data = context.data?.assumingMemoryBound(to: UInt8.self)
-        else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+              let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        values = Array(UnsafeBufferPointer(start: data, count: w * h))
+    }
+
+    /// Whether the picture is solid enough at a point (0...1, origin top-left) to be what the pointer is on;
+    /// soft edges and faint haze below about 10% don't count.
+    public func isVisible(at point: CGPoint) -> Bool {
+        guard (0..<1).contains(point.x), (0..<1).contains(point.y) else { return false }
+        return values[Int(point.y * CGFloat(Self.height)) * Self.width + Int(point.x * CGFloat(Self.width))] > 25
+    }
+
+    /// The rectangle with any visible pixels, padded; empty when there are none.
+    func bounds(padding: CGFloat) -> CGRect {
+        let (w, h) = (Self.width, Self.height)
         var (minX, minY, maxX, maxY) = (w, h, -1, -1)
-        for y in 0..<h { for x in 0..<w where data[y * w + x] > 2 {  // memory rows run top to bottom
+        for y in 0..<h { for x in 0..<w where values[y * w + x] > 2 {
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         } }
         guard maxX >= 0 else { return .zero }

@@ -36,12 +36,14 @@ import OSLog
                 image = try SceneLayer.graded(image, brightness: scene.grade.brightness, contrast: scene.grade.contrast,
                                               saturation: scene.grade.saturation, using: images)
                 if layer.blur > 0 { image = try SceneLayer.blurred(image, radius: layer.blur * 30, using: images) }
-                var bounds = SceneLayer.visibleBounds(of: image)
+                let alpha = AlphaMap(of: image)
+                var bounds = alpha?.bounds(padding: 0.02) ?? CGRect(x: 0, y: 0, width: 1, height: 1)
                 if layer.effect == .scroll { bounds = CGRect(x: 0, y: bounds.minY, width: 1, height: bounds.height) }  // content wraps sideways
                 return SceneLayer(texture: try texture(image), depth: Float(layer.depth), effect: SceneLayer.Effect(layer.effect),
                                   mask: try layer.mask.map { try texture(try Self.cgImage(at: $0)) }, bounds: bounds,
                                   glowTexture: layer.glow > 0 ? try texture(try SceneLayer.blurred(image, radius: 40, using: images)) : nil,
-                                  glow: Float(layer.glow), offset: SIMD2(Float(layer.x), Float(layer.y)), scale: Float(layer.scale))
+                                  glow: Float(layer.glow), offset: SIMD2(Float(layer.x), Float(layer.y)), scale: Float(layer.scale),
+                                  alpha: alpha)
             }
             renderer = try SceneRenderer(device: device, layers: layers, particleCount: scene.particles)
         } catch {
@@ -62,6 +64,11 @@ import OSLog
     /// the layer isn't loaded yet.
     public func visibleBounds(ofLayer index: Int) -> CGRect? {
         renderer.layers.indices.contains(index) ? renderer.layers[index].bounds : nil
+    }
+
+    /// Whether a layer has visible pixels at a point of its picture (0...1, origin top-left), for picking it.
+    public func layer(_ index: Int, isVisibleAt point: CGPoint) -> Bool {
+        renderer.layers.indices.contains(index) && renderer.layers[index].alpha?.isVisible(at: point) == true
     }
 
     /// Applies an edited scene without reloading: depth, effect, glow strength, placement and particles change in place.

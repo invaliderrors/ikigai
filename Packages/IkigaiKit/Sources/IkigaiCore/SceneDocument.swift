@@ -64,6 +64,12 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             return CGRect(x: minX, y: minY, width: rect.width * s, height: rect.height * s)
         }
 
+        /// The inverse of `placed` for one point: which point of the picture is at a point of the screen.
+        public static func picturePoint(at point: CGPoint, x: Double, y: Double, scale: Double, depth: Double) -> CGPoint {
+            let s = CGFloat(scale * overscan(depth: depth))
+            return CGPoint(x: 0.5 + (point.x - 0.5 - CGFloat(x)) / s, y: 0.5 + (point.y - 0.5 - CGFloat(y)) / s)
+        }
+
         // Everything but `image` is optional in the file, so hand-written scenes stay short.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)

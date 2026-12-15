@@ -62,6 +62,9 @@ struct SceneDocumentTests {
         // Half size, nudged right: centred on 0.5 + 0.1.
         let half = SceneDocument.Layer.placed(whole, x: 0.1, y: 0, scale: 0.5, depth: 0)
         #expect(abs(half.midX - 0.6) < 1e-9 && abs(half.width - 0.5) < 1e-9)
+        // Picking inverts placement: the corner of the half-size layer is the corner of its picture.
+        let corner = SceneDocument.Layer.picturePoint(at: CGPoint(x: half.minX, y: half.minY), x: 0.1, y: 0, scale: 0.5, depth: 0)
+        #expect(abs(corner.x) < 1e-9 && abs(corner.y) < 1e-9)
         // Depth adds a little overscan so parallax never shows an edge.
         #expect(SceneDocument.Layer.placed(whole, x: 0, y: 0, scale: 1, depth: 1).width > 1)
     }
