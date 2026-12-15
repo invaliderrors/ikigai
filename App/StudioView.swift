@@ -182,20 +182,27 @@ private struct LayerHandles: View {
                       width: placed.width * size.width, height: placed.height * size.height)
     }
 
-    /// Selects the topmost layer whose visible area contains the point.
-    // shortcut: hits the layer's visible rectangle, not its pixels, so a wide layer with holes still catches
-    // clicks there; test alpha at the point if people find it picks the wrong layer.
+    /// Selects the topmost layer with solid pixels under the point; clicks on empty space change nothing.
     private func pick(at point: CGPoint, _ size: CGSize) {
-        if let hit = studio.document.layers.indices.reversed().first(where: { frame(of: $0, size)?.contains(point) == true }) {
+        if let hit = studio.document.layers.indices.reversed().first(where: { isVisible($0, at: point, size) }) {
             studio.selection = hit
         }
+    }
+
+    private func isVisible(_ index: Int, at point: CGPoint, _ size: CGSize) -> Bool {
+        guard let host = studio.preview, studio.document.layers.indices.contains(index) else { return false }
+        let layer = studio.document.layers[index]
+        let picture = SceneDocument.Layer.picturePoint(at: CGPoint(x: point.x / size.width, y: point.y / size.height),
+                                                       x: layer.x, y: layer.y, scale: layer.scale, depth: layer.depth)
+        return host.layer(index, isVisibleAt: picture)
     }
 
     private func moveGesture(_ size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { drag in
                 if start == nil {
-                    if selectedFrame(size)?.contains(drag.startLocation) != true { pick(at: drag.startLocation, size) }
+                    // Grabbing the selected layer by its own pixels moves it, even under other layers.
+                    if studio.selection.map({ !isVisible($0, at: drag.startLocation, size) }) ?? true { pick(at: drag.startLocation, size) }
                     guard let layer = studio.selectedLayer else { return }
                     start = (layer.x, layer.y, layer.scale)
                 }
