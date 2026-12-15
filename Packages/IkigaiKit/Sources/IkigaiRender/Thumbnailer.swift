@@ -28,8 +28,11 @@ import UniformTypeIdentifiers
         for layer in scene.layers {
             let image = try SceneHost.cgImage(at: layer.image)
             let scale = max(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
-            let drawn = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-            context.draw(image, in: CGRect(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2,
+            let s = CGFloat(layer.scale)
+            let drawn = CGSize(width: CGFloat(image.width) * scale * s, height: CGFloat(image.height) * scale * s)
+            // Placed as in the scene: sized around the centre, then moved (CoreGraphics' y runs up).
+            context.draw(image, in: CGRect(x: (size.width - drawn.width) / 2 + CGFloat(layer.x) * size.width,
+                                           y: (size.height - drawn.height) / 2 - CGFloat(layer.y) * size.height,
                                            width: drawn.width, height: drawn.height))
         }
         guard let image = context.makeImage() else { throw Failure.noImage }

@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import IkigaiCore
 import Metal
 import MetalKit
 
@@ -19,9 +20,13 @@ public struct SceneLayer {
     /// A blurred copy of the layer drawn additively on top, pulsing gently; nil for no glow.
     public var glowTexture: MTLTexture?
     public var glow: Float
+    /// Position (fractions of the screen, y down) and size around the screen's centre, as in the scene file.
+    public var offset: SIMD2<Float>
+    public var scale: Float
 
     public init(texture: MTLTexture, depth: Float, effect: Effect = .none, mask: MTLTexture? = nil,
-                bounds: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), glowTexture: MTLTexture? = nil, glow: Float = 0) {
+                bounds: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), glowTexture: MTLTexture? = nil, glow: Float = 0,
+                offset: SIMD2<Float> = .zero, scale: Float = 1) {
         self.texture = texture
         self.depth = depth
         self.effect = effect
@@ -29,6 +34,8 @@ public struct SceneLayer {
         self.bounds = bounds
         self.glowTexture = glowTexture
         self.glow = glow
+        self.offset = offset
+        self.scale = scale
     }
 
     /// A Gaussian-blurred copy, for depth of field and glow; done once at load, on the GPU through Core Image.
@@ -97,6 +104,7 @@ public struct SceneLayer {
     // Field order and types mirror the structs in SceneShaders.
     private struct LayerUniforms {
         var bounds: SIMD4<Float>, parallax: SIMD2<Float>, time: Float, depth: Float, overscan: Float, effect: Int32, glow: Float
+        var offset: SIMD2<Float>, scale: Float
     }
     private struct ParticleUniforms {
         var parallax: SIMD2<Float>, time: Float, aspect: Float, size: Float, style: Int32
@@ -159,7 +167,8 @@ public struct SceneLayer {
             let b = layer.bounds
             var uniforms = LayerUniforms(bounds: SIMD4(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)),
                                          parallax: parallax, time: time, depth: layer.depth,
-                                         overscan: 1 + 0.03 * layer.depth, effect: layer.effect.rawValue, glow: layer.glow)
+                                         overscan: Float(SceneDocument.Layer.overscan(depth: Double(layer.depth))),
+                                         effect: layer.effect.rawValue, glow: layer.glow, offset: layer.offset, scale: layer.scale)
             if current !== pipeline { encoder.setRenderPipelineState(pipeline); current = pipeline }
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
