@@ -12,6 +12,9 @@ import OSLog
     private let renderer: SceneRenderer
     /// What the loaded textures were made from; a change here needs a rebuild, anything else applies live.
     private let textureKey: [String]
+    /// The mask each layer has loaded; masks are small, so a changed one is swapped in place.
+    private var masks: [URL?]
+    private let loader: MTKTextureLoader
 
     /// Nil when the scene can't be loaded or Metal isn't available; the desktop then shows nothing there.
     public convenience init?(entry: URL, package: URL) {
@@ -46,11 +49,13 @@ import OSLog
                                   alpha: alpha)
             }
             renderer = try SceneRenderer(device: device, layers: layers, particleCount: scene.particles)
+            self.loader = loader
         } catch {
             Logger(subsystem: "com.invaliderrors.ikigai", category: "scene").error("Scene not loaded: \(error)")
             return nil
         }
         textureKey = Self.textureKey(scene)
+        masks = scene.layers.map(\.mask)
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
         renderer.attach(to: metalView)
         metalView.isPaused = true
@@ -72,10 +77,16 @@ import OSLog
     }
 
     /// Applies an edited scene without reloading: depth, effect, glow strength, placement and particles change in place.
-    /// Returns false when the edit needs new textures (images, masks, blur, grade, glow turned on or off,
-    /// scroll's full-width bounds); the caller then builds a new host.
+    /// A changed mask is loaded in place. Returns false when the edit needs other new textures (images, blur,
+    /// grade, glow turned on or off, scroll's full-width bounds); the caller then builds a new host.
     public func applyLive(_ scene: SceneDocument.Resolved) -> Bool {
         guard Self.textureKey(scene) == textureKey else { return false }
+        for (index, layer) in scene.layers.enumerated() where layer.mask != masks[index] {
+            guard let texture = try? layer.mask.map({ try loader.newTexture(cgImage: try Self.cgImage(at: $0), options: [.SRGB: false]) })
+            else { return false }
+            renderer.layers[index].mask = texture
+            masks[index] = layer.mask
+        }
         for (index, layer) in scene.layers.enumerated() {
             renderer.layers[index].depth = Float(layer.depth)
             renderer.layers[index].effect = SceneLayer.Effect(layer.effect)
@@ -91,7 +102,7 @@ import OSLog
     private static func textureKey(_ scene: SceneDocument.Resolved) -> [String] {
         let g = scene.grade
         return ["\(g.brightness) \(g.contrast) \(g.saturation)"] + scene.layers.map {
-            "\($0.image.path)|\($0.mask?.path ?? "")|\($0.blur)|\($0.glow > 0)|\($0.effect == .scroll)"
+            "\($0.image.path)|\($0.blur)|\($0.glow > 0)|\($0.effect == .scroll)"
         }
     }
 

@@ -31,6 +31,7 @@ struct StudioView: View {
         }
         .onDisappear {
             studio?.flush()
+            studio?.discardUnusedMasks()
             if app.previewing == wallpaperID { app.endPreview() }
             app.windowClosed()
         }
@@ -87,21 +88,117 @@ private struct StudioEditor: View {
             ScenePreview(host: studio.preview)
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.08)))
-                .overlay { LayerHandles(studio: studio) }
-                .aspectRatio(screenAspect, contentMode: .fit)
+                .overlay {
+                    if studio.painting { MaskBrush(studio: studio) } else { LayerHandles(studio: studio) }
+                }
+                .aspectRatio(canvasAspect, contentMode: .fit)
                 .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
                 .accessibilityLabel("Scene preview")
-            Text("Drag a layer to move it; drag its corner or pinch to resize. Move the pointer to see parallax.")
-                .font(.system(size: 12)).foregroundStyle(Theme.screen3)
+            if studio.painting {
+                BrushBar(studio: studio)
+            } else {
+                Text("Drag a layer to move it; drag its corner or pinch to resize. Move the pointer to see parallax.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.screen3)
+            }
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: 0x120E0C))
     }
+}
 
-    private var screenAspect: CGFloat {
-        let size = NSScreen.main?.frame.size ?? CGSize(width: 16, height: 10)
-        return size.width / max(size.height, 1)
+/// The canvas has the main screen's shape, since that's what the scene is made for.
+@MainActor private var canvasAspect: CGFloat {
+    let size = NSScreen.main?.frame.size ?? CGSize(width: 16, height: 10)
+    return size.width / max(size.height, 1)
+}
+
+/// Painting a layer's mask: the mask shows as a tungsten tint over the canvas (motion happens where it's
+/// tinted), the brush outline follows the pointer, and each stroke is saved as one undoable step.
+private struct MaskBrush: View {
+    @Bindable var studio: StudioModel
+    @State private var pointer: CGPoint?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack(alignment: .topLeading) {
+                if let mask = studio.maskImage, let frame = pictureFrame(size) {
+                    Rectangle()
+                        .fill(Theme.tungsten.opacity(0.5))
+                        .mask { Image(decorative: mask, scale: 1).resizable().luminanceToAlpha() }
+                        .frame(width: frame.width, height: frame.height)
+                        .offset(x: frame.minX, y: frame.minY)
+                        .allowsHitTesting(false)
+                }
+                Color.clear.contentShape(.rect)
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { drag in
+                            pointer = drag.location
+                            paint(at: drag.location, size)
+                        }
+                        .onEnded { _ in studio.endStroke() })
+                    .onContinuousHover { phase in
+                        if case .active(let point) = phase { pointer = point } else { pointer = nil }
+                    }
+                if let pointer {
+                    let r = studio.brushSize * size.width
+                    Circle()
+                        .strokeBorder(.white.opacity(0.85), lineWidth: 1)
+                        .background(Circle().strokeBorder(.black.opacity(0.5), lineWidth: 3))
+                        .frame(width: r * 2, height: r * 2)
+                        .offset(x: pointer.x - r, y: pointer.y - r)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .clipped()
+    }
+
+    /// Where the selected layer's whole picture sits on the canvas; the mask covers the same area.
+    private func pictureFrame(_ size: CGSize) -> CGRect? {
+        guard let layer = studio.selectedLayer else { return nil }
+        let placed = SceneDocument.Layer.placed(CGRect(x: 0, y: 0, width: 1, height: 1),
+                                                x: layer.x, y: layer.y, scale: layer.scale, depth: layer.depth)
+        return CGRect(x: placed.minX * size.width, y: placed.minY * size.height,
+                      width: placed.width * size.width, height: placed.height * size.height)
+    }
+
+    private func paint(at point: CGPoint, _ size: CGSize) {
+        guard let layer = studio.selectedLayer else { return }
+        let s = layer.scale * SceneDocument.Layer.overscan(depth: layer.depth)
+        let picture = SceneDocument.Layer.picturePoint(at: CGPoint(x: point.x / size.width, y: point.y / size.height),
+                                                       x: layer.x, y: layer.y, scale: layer.scale, depth: layer.depth)
+        // The brush is sized on the canvas; on a shrunk layer it covers more of the picture.
+        studio.paint(at: picture, radius: studio.brushSize / s)
+    }
+}
+
+/// Brush controls under the canvas while painting a mask.
+private struct BrushBar: View {
+    @Bindable var studio: StudioModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 14) {
+                Picker("Brush", selection: $studio.erasing) {
+                    Text("Paint Motion").tag(false)
+                    Text("Erase").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                HStack(spacing: 8) {
+                    Text("Size").font(.system(size: 12)).foregroundStyle(Theme.screen2).fixedSize()
+                    Slider(value: $studio.brushSize, in: 0.01...0.15).frame(width: 140)
+                }
+                Button("Done") { studio.endPainting() }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+            }
+            Text("Motion happens where it's tinted. Each stroke can be undone.")
+                .font(.system(size: 12)).foregroundStyle(Theme.screen3)
+        }
     }
 }
 
@@ -378,13 +475,16 @@ private struct InspectorPanel: View {
                     }
                     LabeledContent("Mask") {
                         HStack {
+                            Button(studio.painting ? "Painting" : "Paint") { studio.beginPainting(aspect: canvasAspect) }
+                                .disabled(layer.effect == .none || studio.painting)
+                                .help(layer.effect == .none ? "Choose a motion first" : "Paint where the motion happens, on the canvas")
                             Button(layer.mask == nil ? "Choose…" : "Change…") {
                                 if let image = pickImages(multiple: false)?.first { studio.setMask(image) }
                             }
+                            .help("Use a black-and-white picture: the motion happens where it's white")
                             if layer.mask != nil { Button("Remove") { studio.setMask(nil) } }
                         }
                     }
-                    .help("A black-and-white picture: the motion happens where it's white")
                     slider("Blur", value: layer.blur, in: 0...1, help: "Soft focus, for distant layers") { $0.blur = $1 }
                     slider("Glow", value: layer.glow, in: 0...1, help: "A soft pulsing light around bright parts") { $0.glow = $1 }
                 }
