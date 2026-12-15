@@ -123,10 +123,11 @@ A scene wallpaper's manifest entry is a `scene.json` next to its images:
   - `depth` (0...1) sets how far a layer moves with the mouse.
   - `effect` is `none`, `sway`, `ripple`, `wave`, `shake` or `scroll`, scaled per pixel by an optional greyscale `mask`. For `scroll`, the mask sets the speed.
   - `blur` (0...1) is depth of field and `glow` (0...1) a soft pulsing bloom.
+  - `x` and `y` move the picture in fractions of the screen (y runs down), and `scale` sizes it around the screen's centre (0.1...4). They're applied in the vertex shader, so moving or resizing costs nothing extra.
 - **Particles:** `particleStyle` is `snow`, `rain`, `dust`, `petals` or `embers`.
 - **Grade:** brightness, contrast and saturation for the whole scene, where 1 leaves the picture as it is.
 - **What costs nothing per frame:** blur and the grade are baked into each image once at load. Glow is one extra additive draw. The effects are per-pixel and the particles are computed entirely on the GPU.
-- **Versioning:** `scene.json` has its own `version` (2 now; version 1 files read with neutral defaults). The version is read first, so a newer file is reported as newer instead of unreadable.
+- **Versioning:** `scene.json` has its own `version` (3 now; older files read with neutral defaults and every layer where it was made). The version is read first, so a newer file is reported as newer instead of unreadable.
 - **Validation on load:** every image and mask must exist inside the package, every number is clamped, particles are capped at 5,000 and layers at 32. The library only lists scenes that load.
 
 ## 3D layers (Phase 8)
