@@ -39,6 +39,7 @@ final class DesktopWindow: NSWindow {
     private var wallpaperFor: (ScreenInfo) -> InstalledWallpaper? = { _ in nil }
     private let monitor = SystemMonitor()
     private var tokens: [NSObjectProtocol] = []
+    private var clickMonitor: Any?
 
     public init() {
         monitor.onChange = { [weak self] in self?.refresh() }
@@ -64,10 +65,15 @@ final class DesktopWindow: NSWindow {
                 }
             }
         })
+        // Clicks on the desktop go to Finder, so they're watched from outside; mouse clicks need no permission.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            MainActor.assumeIsolated { self?.desktopClicked() }
+        }
         screens = ScreenInfo.connected()
     }
 
     isolated deinit {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         tokens.forEach {
             NotificationCenter.default.removeObserver($0)
             NSWorkspace.shared.notificationCenter.removeObserver($0)
@@ -114,6 +120,24 @@ final class DesktopWindow: NSWindow {
         }
         stages = next
         refresh()
+    }
+
+    /// Passes a click on the bare desktop to the wallpaper under it; clicks in other apps' windows are theirs.
+    private func desktopClicked() {
+        let point = NSEvent.mouseLocation
+        guard Self.isBareDesktop(at: point), let stage = stages.values.first(where: { $0.window.frame.contains(point) }) else { return }
+        let frame = stage.window.frame
+        stage.host.pointerDown(at: CGPoint(x: (point.x - frame.minX) / frame.width, y: (frame.maxY - point.y) / frame.height))
+    }
+
+    /// Whether the window a click here goes to sits below normal windows (Finder's desktop, or ours), or there's
+    /// none. Asks for the window that takes the click, so see-through overlays like the Dock's don't count.
+    private static func isBareDesktop(at point: NSPoint) -> Bool {
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        guard number > 0,
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
+              let layer = info[kCGWindowLayer as String] as? Int else { return true }
+        return layer < Int(CGWindowLevelForKey(.normalWindow))
     }
 
     private func refresh() {
