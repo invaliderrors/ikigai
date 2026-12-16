@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "particles": 400,
+  "particleStyle": "dust",
+  "layers": [
+    { "image": "sky.png" },
+    { "image": "far-hills.png", "depth": 0.1, "blur": 0.3 },
+    { "image": "middle-hills.png", "depth": 0.35 },
+    { "image": "foreground.png", "depth": 0.8, "effect": "sway", "mask": "foreground-mask.png" }
+  ]
+}

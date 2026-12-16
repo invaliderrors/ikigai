@@ -43,7 +43,7 @@ Each phase ends with something usable. Later phases may be reordered; earlier on
 - [x] Effect browser: a tile per effect with a drawing of its motion; hover plays it on the canvas, click applies
 - [x] One-image wizard: subject lifting (Vision), background fill, four looks, automatic parallax layers
 - Depth estimation (Core ML) for more than two planes, if the two-layer result needs it
-- Templates and starter scenes
+- [x] Templates: three layered scenes to fill with your own pictures (Replace Picture), from New Scene from Template…
 - [x] Live preview on the desktop while editing (Live on Desktop)
 
 ## Phase 4 — Reactive wallpapers

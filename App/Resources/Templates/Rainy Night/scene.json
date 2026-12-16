@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "particles": 1600,
+  "particleStyle": "rain",
+  "grade": { "brightness": 0.95, "contrast": 1.05, "saturation": 0.9 },
+  "layers": [
+    { "image": "sky.png" },
+    { "image": "far-skyline.png", "depth": 0.12, "blur": 0.25 },
+    { "image": "near-skyline.png", "depth": 0.45, "glow": 0.45 }
+  ]
+}

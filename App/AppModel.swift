@@ -259,6 +259,18 @@ import Observation
 
     // MARK: Studio
 
+    /// Copies a bundled template into the library as a new creation; returns its id so the Studio can open it.
+    func createScene(fromTemplate folder: URL) async -> UUID? {
+        do {
+            let installed = try await Task.detached { [library] in try library.createScene(fromTemplate: folder) }.value
+            reload()
+            return installed.id
+        } catch {
+            alert = Self.message(for: error, item: folder.lastPathComponent)
+            return nil
+        }
+    }
+
     /// Installs what the picture wizard prepared, with the chosen look, as a new creation.
     func createScene(from prepared: PictureSceneMaker.Prepared, look: PictureSceneMaker.Look) async -> UUID? {
         let scene = PictureSceneMaker.scene(look, hasSubject: prepared.hasSubject)

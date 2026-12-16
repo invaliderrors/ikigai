@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "particles": 150,
+  "particleStyle": "dust",
+  "layers": [
+    { "image": "sky.png" },
+    { "image": "stars.png", "effect": "scroll", "mask": "stars-speed.png" },
+    { "image": "moon.png", "depth": 0.05, "glow": 0.6 },
+    { "image": "ridge.png", "depth": 0.5 }
+  ]
+}

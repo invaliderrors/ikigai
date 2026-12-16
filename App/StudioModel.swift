@@ -176,6 +176,18 @@ import Observation
         }
     }
 
+    /// Swaps the selected layer's picture, keeping its depth, motion, mask and placement. The old file stays
+    /// in the scene's folder so undo can bring it back.
+    func replacePicture(_ image: URL) {
+        guard let wallpaper else { return }
+        do {
+            let name = try app.library.addImage(image, to: wallpaper)
+            editSelectedLayer { $0.image = name }
+        } catch {
+            app.alert = AppModel.message(for: error, item: image.lastPathComponent)
+        }
+    }
+
     /// Uses a picture as the selected layer's mask: white is full effect, black none.
     func setMask(_ image: URL?) {
         guard let wallpaper else { return }

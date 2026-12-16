@@ -116,7 +116,7 @@ import OSLog
         Int32(SceneDocument.ParticleStyle.allCases.firstIndex(of: style) ?? 0)
     }
 
-    static func cgImage(at url: URL) throws -> CGImage {
+    nonisolated static func cgImage(at url: URL) throws -> CGImage {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw CocoaError(.fileReadCorruptFile) }
         return image

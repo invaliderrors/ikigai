@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// Writes a wallpaper's `preview.jpg`, the still the Library shows instead of playing every tile.
 @MainActor public enum Thumbnailer {
-    public static let size = CGSize(width: 800, height: 500)
+    nonisolated public static let size = CGSize(width: 800, height: 500)
 
     public enum Failure: Error { case pageDidNotLoad, noImage }
 
@@ -18,9 +18,14 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// The layers stacked as they first appear, without effects or particles: a CoreGraphics composite, no GPU.
     private static func makeScenePreview(for wallpaper: InstalledWallpaper) throws {
         let scene = try SceneDocument.load(entry: wallpaper.entryURL, package: wallpaper.packageURL)
+        try writeJPEG(try sceneStill(scene), to: wallpaper.previewURL)
+    }
+
+    /// A scene's layers stacked as they first appear, without effects or particles: a CoreGraphics composite,
+    /// no GPU, so it can run off the main thread.
+    nonisolated public static func sceneStill(_ scene: SceneDocument.Resolved, size: CGSize = size) throws -> CGImage {
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw Failure.noImage }
@@ -36,7 +41,7 @@ import UniformTypeIdentifiers
                                            width: drawn.width, height: drawn.height))
         }
         guard let image = context.makeImage() else { throw Failure.noImage }
-        try writeJPEG(image, to: wallpaper.previewURL)
+        return image
     }
 
     /// A frame from one second in.
