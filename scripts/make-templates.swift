@@ -89,6 +89,7 @@ func buildings(_ c: CGContext, seed: UInt64, base: CGFloat, tallest: CGFloat, wi
 try template("Parallax Landscape", scene: """
 {
   "version": 4,
+  "pointer": { "light": 0.35 },
   "particles": 400,
   "particleStyle": "dust",
   "layers": [
@@ -114,6 +115,7 @@ try template("Parallax Landscape", scene: """
 try template("Rainy Night", scene: """
 {
   "version": 4,
+  "pointer": { "light": 0.5, "ripples": true },
   "particles": 1600,
   "particleStyle": "rain",
   "grade": { "brightness": 0.95, "contrast": 1.05, "saturation": 0.9 },
@@ -132,6 +134,7 @@ try template("Rainy Night", scene: """
 try template("Starry Night", scene: """
 {
   "version": 4,
+  "pointer": { "light": 0.6 },
   "particles": 150,
   "particleStyle": "dust",
   "layers": [

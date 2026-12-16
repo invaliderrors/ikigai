@@ -1,5 +1,6 @@
 {
   "version": 4,
+  "pointer": { "light": 0.35 },
   "particles": 400,
   "particleStyle": "dust",
   "layers": [
