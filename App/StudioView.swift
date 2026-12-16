@@ -236,7 +236,11 @@ private struct LayerHandles: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(.rect)
                     .gesture(moveGesture(size))
-                    .simultaneousGesture(SpatialTapGesture().onEnded { pick(at: $0.location, size) })
+                    .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                        pick(at: tap.location, size)
+                        // The canvas stands in for the desktop, so a scene with ripples shows them here too.
+                        studio.preview?.pointerDown(at: CGPoint(x: tap.location.x / size.width, y: tap.location.y / size.height))
+                    })
                     .simultaneousGesture(magnifyGesture)
                 if let frame = selectedFrame(size) {
                     Rectangle()
@@ -511,6 +515,17 @@ private struct InspectorPanel: View {
                 sceneSlider("Brightness", \.brightness)
                 sceneSlider("Contrast", \.contrast)
                 sceneSlider("Saturation", \.saturation)
+            }
+            Section("Pointer") {
+                LabeledContent("Light") {
+                    Slider(value: Binding(get: { studio.document.pointer.light },
+                                          set: { value in studio.edit { $0.pointer.light = value } }), in: 0...1)
+                }
+                .help("A soft light that follows the pointer across the desktop")
+                Toggle("Ripples", isOn: Binding(get: { studio.document.pointer.ripples },
+                                                set: { on in studio.edit { $0.pointer.ripples = on } }))
+                    .toggleStyle(.switch)
+                    .help("Clicking the desktop sends ripples through the picture. Click the canvas to try it.")
             }
         }
         .formStyle(.grouped)

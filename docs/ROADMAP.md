@@ -50,7 +50,7 @@ Each phase ends with something usable. Later phases may be reordered; earlier on
 
 - Audio-reactive effects: system audio tap (Core Audio) → FFT (Accelerate) → shader inputs
 - Time of day and day/night variants
-- Cursor effects: hover glow, click ripples
+- [x] Cursor effects: a light that follows the pointer, ripples where the desktop is clicked
 
 ## Phase 5 — Personalization
 

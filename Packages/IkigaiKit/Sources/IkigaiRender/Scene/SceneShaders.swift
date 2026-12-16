@@ -24,6 +24,15 @@ enum SceneShaders {
         float scale;       // its size around the screen's centre
     };
 
+    struct PointerUniforms {
+        float2 position;   // the pointer on this view, 0...1, y down
+        float light;       // 0...1, already faded in or out
+        float aspect;      // width / height
+        float2 viewport;   // drawable size in pixels
+        int rippleCount;
+        float4 ripples[4]; // x, y (0...1, y down), age in seconds, unused
+    };
+
     struct ParticleUniforms {
         float2 parallax;
         float time;
@@ -48,9 +57,7 @@ enum SceneShaders {
     }
 
     // Textures are premultiplied; the mask's red channel scales the effect per pixel.
-    fragment float4 layer_fragment(VOut in [[stage_in]], constant LayerUniforms &u [[buffer(0)]],
-                                   texture2d<float> image [[texture(0)]], texture2d<float> mask [[texture(1)]]) {
-        float2 uv = in.uv;
+    float4 moved(float2 uv, constant LayerUniforms &u, texture2d<float> image, texture2d<float> mask) {
         if (u.effect == 0) { return image.sample(linearClamp, uv); }  // no mask read for plain layers
         float m = mask.sample(linearClamp, uv).r;
         if (u.effect == 1) {        // sway: stronger toward the top, like branches over a fixed trunk
@@ -68,6 +75,41 @@ enum SceneShaders {
             return image.sample(linearRepeatX, uv);
         }
         return image.sample(linearClamp, uv);
+    }
+
+    // How far the click ripples push this point of the screen, in screen fractions. Each is a ring that travels
+    // outward and dies away; distances are measured in screen heights so rings stay round on wide screens.
+    float2 ripple_offset(constant PointerUniforms &p, float2 s) {
+        float2 offset = float2(0.0);
+        for (int i = 0; i < p.rippleCount; i++) {
+            float4 r = p.ripples[i];
+            float2 d = (s - r.xy) * float2(p.aspect, 1.0);
+            float dist = length(d);
+            float band = dist - r.z * 0.45;
+            float fade = 1.0 - smoothstep(0.0, 2.0, r.z);
+            float push = sin(band * 90.0) * exp(-band * band * 600.0) * fade * fade * 0.01;
+            offset += d / max(dist, 0.0001) * push / float2(p.aspect, 1.0);
+        }
+        return offset;
+    }
+
+    // A soft light around the pointer: brightens what's there, and lifts dark parts a little so it shows at night.
+    float4 lit(float4 c, constant PointerUniforms &p, float2 s) {
+        float2 d = (s - p.position) * float2(p.aspect, 1.0);
+        float l = p.light * exp(-dot(d, d) * 18.0);
+        c.rgb = c.rgb * (1.0 + 0.6 * l) + c.a * l * 0.05 * float3(1.0, 0.94, 0.85);
+        return c;
+    }
+
+    fragment float4 layer_fragment(VOut in [[stage_in]], constant LayerUniforms &u [[buffer(0)]],
+                                   constant PointerUniforms &p [[buffer(1)]],
+                                   texture2d<float> image [[texture(0)]], texture2d<float> mask [[texture(1)]]) {
+        float2 s = in.position.xy / p.viewport;  // this pixel on screen, 0...1, y down
+        float2 uv = in.uv;
+        // A layer's picture spans overscan × scale screens, so a screen-sized push is smaller in its picture.
+        if (p.rippleCount > 0) { uv += ripple_offset(p, s) / (u.overscan * u.scale); }
+        float4 c = moved(uv, u, image, mask);
+        return p.light > 0.0 ? lit(c, p, s) : c;
     }
 
     // A pre-blurred copy of the layer, added on top with a slow pulse.

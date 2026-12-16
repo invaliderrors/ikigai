@@ -15,6 +15,7 @@ import OSLog
     /// The mask each layer has loaded; masks are small, so a changed one is swapped in place.
     private var masks: [URL?]
     private let loader: MTKTextureLoader
+    private var ripples: Bool
 
     /// Nil when the scene can't be loaded or Metal isn't available; the desktop then shows nothing there.
     public convenience init?(entry: URL, package: URL) {
@@ -56,6 +57,8 @@ import OSLog
         }
         textureKey = Self.textureKey(scene)
         masks = scene.layers.map(\.mask)
+        ripples = scene.pointer.ripples
+        renderer.pointerLight = Float(scene.pointer.light)
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
         renderer.attach(to: metalView)
         metalView.isPaused = true
@@ -63,6 +66,12 @@ import OSLog
 
     public func setPlaying(_ playing: Bool) {
         metalView.isPaused = !playing
+    }
+
+    /// Ripples the picture where it was clicked, if the scene asks for that and Reduce Motion is off.
+    public func pointerDown(at point: CGPoint) {
+        guard ripples, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        renderer.ripple(at: point)
     }
 
     /// The part of a layer's picture with visible pixels (0...1, origin top-left), as measured at load; nil while
@@ -82,7 +91,8 @@ import OSLog
         renderer.layers[index].effect = SceneLayer.Effect(effect)
     }
 
-    /// Applies an edited scene without reloading: depth, effect, glow strength, placement and particles change in place.
+    /// Applies an edited scene without reloading: depth, effect, glow strength, placement, particles and the
+    /// pointer effects change in place.
     /// A changed mask is loaded in place. Returns false when the edit needs other new textures (images, blur,
     /// grade, glow turned on or off, scroll's full-width bounds); the caller then builds a new host.
     public func applyLive(_ scene: SceneDocument.Resolved) -> Bool {
@@ -102,6 +112,8 @@ import OSLog
         }
         renderer.particleCount = scene.particles
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
+        renderer.pointerLight = Float(scene.pointer.light)
+        ripples = scene.pointer.ripples
         return true
     }
 

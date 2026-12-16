@@ -7,9 +7,10 @@ import Foundation
 /// change when scenes grow.
 ///
 /// Version 2 added wave, shake and scroll, per-layer blur and glow, the grade, and particle styles.
-/// Version 3 added each layer's position and size. Older files read unchanged.
+/// Version 3 added each layer's position and size. Version 4 added the pointer's light and click ripples.
+/// Older files read unchanged.
 public struct SceneDocument: Codable, Hashable, Sendable {
-    public static let currentVersion = 3
+    public static let currentVersion = 4
     public static let scaleRange = 0.1...4.0
     public static let maxLayers = 32
     public static let maxParticles = 5000
@@ -122,18 +123,42 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         }
     }
 
+    /// How the scene answers the pointer on the desktop. Off unless a scene asks for it.
+    public struct Pointer: Codable, Hashable, Sendable {
+        /// 0...1, a soft light that follows the pointer.
+        public var light: Double
+        /// Clicking the desktop sends ripples through the picture.
+        public var ripples: Bool
+
+        public static let off = Pointer()
+
+        public init(light: Double = 0, ripples: Bool = false) {
+            self.light = light
+            self.ripples = ripples
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            light = try c.decodeIfPresent(Double.self, forKey: .light) ?? 0
+            ripples = try c.decodeIfPresent(Bool.self, forKey: .ripples) ?? false
+        }
+    }
+
     public var version: Int
     public var layers: [Layer]
     public var particles: Int
     public var particleStyle: ParticleStyle
     public var grade: Grade
+    public var pointer: Pointer
 
-    public init(layers: [Layer], particles: Int = 0, particleStyle: ParticleStyle = .snow, grade: Grade = .neutral) {
+    public init(layers: [Layer], particles: Int = 0, particleStyle: ParticleStyle = .snow, grade: Grade = .neutral,
+                pointer: Pointer = .off) {
         self.version = Self.currentVersion
         self.layers = layers
         self.particles = particles
         self.particleStyle = particleStyle
         self.grade = grade
+        self.pointer = pointer
     }
 
     public init(from decoder: Decoder) throws {
@@ -143,6 +168,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         particles = try c.decodeIfPresent(Int.self, forKey: .particles) ?? 0
         particleStyle = try c.decodeIfPresent(ParticleStyle.self, forKey: .particleStyle) ?? .snow
         grade = try c.decodeIfPresent(Grade.self, forKey: .grade) ?? .neutral
+        pointer = try c.decodeIfPresent(Pointer.self, forKey: .pointer) ?? .off
     }
 
     public enum Failure: Error, Equatable {
@@ -170,6 +196,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         public var particles: Int
         public var particleStyle: ParticleStyle
         public var grade: Grade
+        public var pointer: Pointer
     }
 
     /// Reads and validates a scene. It may come from a stranger: every referenced file must exist inside
@@ -208,6 +235,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         }
         return Resolved(layers: layers, particles: min(max(scene.particles, 0), maxParticles), particleStyle: scene.particleStyle,
                         grade: Grade(brightness: grade(scene.grade.brightness), contrast: grade(scene.grade.contrast),
-                                     saturation: grade(scene.grade.saturation)))
+                                     saturation: grade(scene.grade.saturation)),
+                        pointer: Pointer(light: unit(scene.pointer.light), ripples: scene.pointer.ripples))
     }
 }

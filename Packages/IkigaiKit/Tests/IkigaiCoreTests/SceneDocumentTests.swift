@@ -56,6 +56,14 @@ struct SceneDocumentTests {
         #expect(layers[1].x == 0 && layers[1].y == 0 && layers[1].scale == 1)  // absent: where it was made
     }
 
+    @Test func version4ReadsPointerEffectsAndOlderFilesHaveNone() throws {
+        let folder = try sceneFolder(#"{"version": 4, "pointer": {"light": 7, "ripples": true}, "layers": [{"image": "sky.png"}]}"#)
+        let scene = try library.importSceneFolder(at: folder)
+        #expect(try SceneDocument.load(entry: scene.entryURL, package: scene.packageURL).pointer == .init(light: 1, ripples: true))
+        let older = try library.importSceneFolder(at: try sceneFolder(#"{"version": 3, "layers": [{"image": "sky.png"}]}"#))
+        #expect(try SceneDocument.load(entry: older.entryURL, package: older.packageURL).pointer == .off)
+    }
+
     @Test func placementMatchesTheRenderer() {
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         #expect(SceneDocument.Layer.placed(whole, x: 0, y: 0, scale: 1, depth: 0) == whole)
@@ -90,8 +98,8 @@ struct SceneDocumentTests {
         #expect(throws: SceneDocument.Failure.missingFile("nope.png")) { try SceneDocument.load(entry: entry, package: package) }
 
         // A newer file may use effects this build doesn't know; it must say "newer", not "unreadable".
-        try Data(#"{"version": 4, "layers": [{"image": "sky.png", "effect": "warp-drive"}]}"#.utf8).write(to: entry)
-        #expect(throws: SceneDocument.Failure.newerVersion(found: 4, supported: 3)) { try SceneDocument.load(entry: entry, package: package) }
+        try Data(#"{"version": 99, "layers": [{"image": "sky.png", "effect": "warp-drive"}]}"#.utf8).write(to: entry)
+        #expect(throws: SceneDocument.Failure.newerVersion(found: 99, supported: SceneDocument.currentVersion)) { try SceneDocument.load(entry: entry, package: package) }
 
         try Data(#"{"version": 1, "layers": []}"#.utf8).write(to: entry)
         #expect(throws: SceneDocument.Failure.noLayers) { try SceneDocument.load(entry: entry, package: package) }

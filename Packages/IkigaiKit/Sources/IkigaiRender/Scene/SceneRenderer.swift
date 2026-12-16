@@ -116,6 +116,8 @@ public struct AlphaMap: Sendable {
     public var particleCount: Int
     /// 0 snow, 1 rain, 2 dust, 3 petals, 4 embers.
     public var particleStyle: Int32 = 0
+    /// 0...1, the strength of the light that follows the pointer while it's over this view.
+    public var pointerLight: Float = 0
     /// Called on a Metal completion thread with each frame's GPU time in seconds.
     public var onFrameCompleted: (@Sendable (_ gpuSeconds: Double) -> Void)?
 
@@ -126,11 +128,21 @@ public struct AlphaMap: Sendable {
     private let blankMask: MTLTexture
     private let start = CACurrentMediaTime()
     private var parallax = SIMD2<Float>(0, 0)
+    private var pointer = SIMD2<Float>(0.5, 0.5)
+    /// The pointer light as drawn: fades in when the pointer arrives and out when it leaves.
+    private var light: Float = 0
+    /// Click ripples still spreading: where (0...1, y down) and when they started.
+    private var ripples: [(point: SIMD2<Float>, start: Double)] = []
+    private static let rippleLife = 2.0, maxRipples = 4
 
     // Field order and types mirror the structs in SceneShaders.
     private struct LayerUniforms {
         var bounds: SIMD4<Float>, parallax: SIMD2<Float>, time: Float, depth: Float, overscan: Float, effect: Int32, glow: Float
         var offset: SIMD2<Float>, scale: Float
+    }
+    private struct PointerUniforms {
+        var position: SIMD2<Float>, light: Float, aspect: Float, viewport: SIMD2<Float>, rippleCount: Int32
+        var ripples: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
     }
     private struct ParticleUniforms {
         var parallax: SIMD2<Float>, time: Float, aspect: Float, size: Float, style: Int32
@@ -181,8 +193,15 @@ public struct AlphaMap: Sendable {
 
     public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
+    /// Starts a ripple at a point of the view (0...1, origin top-left); the oldest gives way past four.
+    public func ripple(at point: CGPoint) {
+        ripples.append((SIMD2(Float(point.x), Float(point.y)), CACurrentMediaTime()))
+        if ripples.count > Self.maxRipples { ripples.removeFirst() }
+    }
+
     public func draw(in view: MTKView) {
         updateParallax(for: view)
+        var pointerUniforms = followPointer(in: view)
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
@@ -198,6 +217,7 @@ public struct AlphaMap: Sendable {
             if current !== pipeline { encoder.setRenderPipelineState(pipeline); current = pipeline }
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&pointerUniforms, length: MemoryLayout<PointerUniforms>.stride, index: 1)
             encoder.setFragmentTexture(layer.texture, index: 0)
             encoder.setFragmentTexture(layer.mask ?? blankMask, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
@@ -238,5 +258,33 @@ public struct AlphaMap: Sendable {
         let target = SIMD2<Float>(Float(max(-1, min(1, (mouse.x - frame.midX) / (frame.width / 2)))),
                                   Float(max(-1, min(1, (mouse.y - frame.midY) / (frame.height / 2)))))
         parallax += (target - parallax) * 0.08
+    }
+
+    /// Where the pointer is on this view, the light faded toward on or off, and the ripples still spreading.
+    private func followPointer(in view: MTKView) -> PointerUniforms {
+        let now = CACurrentMediaTime()
+        ripples.removeAll { now - $0.start > Self.rippleLife }
+        var target: Float = 0
+        if pointerLight > 0, let window = view.window, view.bounds.width > 0, view.bounds.height > 0 {
+            let p = view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+            let at = SIMD2(Float(p.x / view.bounds.width), Float(view.isFlipped ? p.y / view.bounds.height : 1 - p.y / view.bounds.height))
+            if (0...1).contains(at.x), (0...1).contains(at.y) {
+                // Jump to the pointer when the light comes back on, rather than sliding over from where it left.
+                pointer = light < 0.01 ? at : pointer + (at - pointer) * 0.5
+                target = pointerLight
+            }
+        }
+        light += (target - light) * 0.15
+        if light < 0.002 { light = 0 }
+        let size = view.drawableSize
+        var uniforms = PointerUniforms(position: pointer, light: light, aspect: Float(size.width / max(size.height, 1)),
+                                       viewport: SIMD2(Float(size.width), Float(size.height)), rippleCount: Int32(ripples.count))
+        withUnsafeMutableBytes(of: &uniforms.ripples) { slots in
+            for (i, ripple) in ripples.enumerated() {
+                slots.storeBytes(of: SIMD4(ripple.point.x, ripple.point.y, Float(now - ripple.start), 0),
+                                 toByteOffset: i * MemoryLayout<SIMD4<Float>>.stride, as: SIMD4<Float>.self)
+            }
+        }
+        return uniforms
     }
 }

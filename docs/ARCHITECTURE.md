@@ -126,8 +126,9 @@ A scene wallpaper's manifest entry is a `scene.json` next to its images:
   - `x` and `y` move the picture in fractions of the screen (y runs down), and `scale` sizes it around the screen's centre (0.1...4). They're applied in the vertex shader, so moving or resizing costs nothing extra.
 - **Particles:** `particleStyle` is `snow`, `rain`, `dust`, `petals` or `embers`.
 - **Grade:** brightness, contrast and saturation for the whole scene, where 1 leaves the picture as it is.
+- **Pointer:** `"pointer": { "light": 0.5, "ripples": true }`. `light` (0...1) is a soft light that follows the pointer. With `ripples`, a click on the bare desktop sends a ring through the picture; Reduce Motion turns ripples off. The desktop controller watches clicks with a global mouse monitor, which needs no permission, and only counts ones whose target window sits below normal windows. Both are worked out per pixel in the layer shader and cost one branch when off.
 - **What costs nothing per frame:** blur and the grade are baked into each image once at load. Glow is one extra additive draw. The effects are per-pixel and the particles are computed entirely on the GPU.
-- **Versioning:** `scene.json` has its own `version` (3 now; older files read with neutral defaults and every layer where it was made). The version is read first, so a newer file is reported as newer instead of unreadable.
+- **Versioning:** `scene.json` has its own `version` (4 now; older files read with neutral defaults, every layer where it was made, and no pointer effects). The version is read first, so a newer file is reported as newer instead of unreadable.
 - **Validation on load:** every image and mask must exist inside the package, every number is clamped, particles are capped at 5,000 and layers at 32. The library only lists scenes that load.
 
 ## 3D layers (Phase 8)
