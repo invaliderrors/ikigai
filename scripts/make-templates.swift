@@ -1,5 +1,5 @@
 // Generates the Studio's scene templates: layered scenes whose layer names say what each one is for, made to
-// have their pictures replaced. Each template is a folder with PNG layers and scene.json (format version 3).
+// have their pictures replaced. Each template is a folder with PNG layers and scene.json (format version 4).
 // Usage: swift scripts/make-templates.swift App/Resources/Templates
 import CoreGraphics
 import Foundation
@@ -88,7 +88,7 @@ func buildings(_ c: CGContext, seed: UInt64, base: CGFloat, tallest: CGFloat, wi
 
 try template("Parallax Landscape", scene: """
 {
-  "version": 3,
+  "version": 4,
   "particles": 400,
   "particleStyle": "dust",
   "layers": [
@@ -113,7 +113,7 @@ try template("Parallax Landscape", scene: """
 
 try template("Rainy Night", scene: """
 {
-  "version": 3,
+  "version": 4,
   "particles": 1600,
   "particleStyle": "rain",
   "grade": { "brightness": 0.95, "contrast": 1.05, "saturation": 0.9 },
@@ -131,7 +131,7 @@ try template("Rainy Night", scene: """
 
 try template("Starry Night", scene: """
 {
-  "version": 3,
+  "version": 4,
   "particles": 150,
   "particleStyle": "dust",
   "layers": [
