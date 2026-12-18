@@ -471,6 +471,7 @@ private struct LayerRow: View {
         if layer.blur > 0 { parts.append("Blur") }
         if layer.glow > 0 { parts.append("Glow") }
         if layer.mask != nil { parts.append("Mask") }
+        if layer.shows != .always { parts.append(layer.shows.title) }
         return parts.joined(separator: " · ")
     }
 }
@@ -488,6 +489,14 @@ private struct InspectorPanel: View {
                         Button("Replace…") { replacePicture(studio) }
                     }
                     .help("Use another picture for this layer, keeping its depth, motion, mask and placement")
+                    Picker("Shows", selection: Binding(get: { layer.shows }, set: { shows in
+                        studio.editSelectedLayer { $0.shows = shows }
+                        // Keep the layer in sight: show the time of day it now belongs to.
+                        if shows != .always { studio.timePreview = shows == .day ? .day : .night }
+                    })) {
+                        ForEach(SceneDocument.Shows.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .help("Show this layer all the time, or only by day or at night; they cross-fade at dawn and dusk")
                     slider("Depth", value: layer.depth, in: 0...1, help: "How far it moves with the pointer") { $0.depth = $1 }
                     slider("Size", value: layer.scale, in: SceneDocument.scaleRange.lowerBound...2,
                            help: "Also: drag the corner on the canvas, or pinch") { $0.scale = $1 }
@@ -533,6 +542,15 @@ private struct InspectorPanel: View {
                 sceneSlider("Contrast", \.contrast)
                 sceneSlider("Saturation", \.saturation)
             }
+            Section("Time of Day") {
+                Picker("Preview", selection: $studio.timePreview) {
+                    ForEach(StudioModel.TimePreview.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .help("See the scene by day or at night here; on the desktop it follows the clock")
+                nightSlider("Night Brightness", \.brightness)
+                nightSlider("Night Saturation", \.saturation)
+            }
             Section("Pointer") {
                 LabeledContent("Light") {
                     Slider(value: Binding(get: { studio.document.pointer.light },
@@ -556,6 +574,14 @@ private struct InspectorPanel: View {
             Slider(value: Binding(get: { value }, set: { new in studio.editSelectedLayer { set(&$0, new) } }), in: range)
         }
         .help(help)
+    }
+
+    private func nightSlider(_ title: String, _ keyPath: WritableKeyPath<SceneDocument.Night, Double>) -> some View {
+        LabeledContent(title) {
+            Slider(value: Binding(get: { studio.document.night[keyPath: keyPath] },
+                                  set: { new in studio.edit { $0.night[keyPath: keyPath] = new } }), in: 0...1)
+        }
+        .help("How the scene looks after dark, reached gradually at dusk. Layers shown only at night keep their own look.")
     }
 
     private func sceneSlider(_ title: String, _ keyPath: WritableKeyPath<SceneDocument.Grade, Double>) -> some View {

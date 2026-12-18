@@ -18,6 +18,12 @@ import Observation
     private(set) var preview: SceneHost?
     private(set) var history = EditHistory<SceneDocument>()
 
+    /// Which time of day the canvas shows. Not saved: the desktop always follows the clock.
+    enum TimePreview: String, CaseIterable { case now = "Now", day = "Day", night = "Night" }
+    var timePreview = TimePreview.now {
+        didSet { applyTimePreview() }
+    }
+
     // Mask painting
     private(set) var painting = false
     var erasing = false
@@ -237,6 +243,12 @@ import Observation
         guard let resolved, let host = SceneHost(scene: resolved) else { return }
         host.setPlaying(true)
         preview = host
+        applyTimePreview()
+    }
+
+    private func applyTimePreview() {
+        let daylight: Double? = switch timePreview { case .now: nil; case .day: 1; case .night: 0 }
+        preview?.previewDaylight(daylight)
     }
 
     private func scheduleSave() {
