@@ -37,6 +37,8 @@ targets:
         product: IkigaiRender
       - package: IkigaiKit
         product: IkigaiDesktop
+      - package: IkigaiKit
+        product: IkigaiAudio
     scheme: {}
     # Merged with the generated Info.plist keys below; the file itself is generated, not committed.
     info:

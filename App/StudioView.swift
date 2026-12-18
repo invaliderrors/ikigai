@@ -1,3 +1,4 @@
+import IkigaiAudio
 import IkigaiCore
 import IkigaiRender
 import SwiftUI
@@ -551,6 +552,14 @@ private struct InspectorPanel: View {
                 nightSlider("Night Brightness", \.brightness)
                 nightSlider("Night Saturation", \.saturation)
             }
+            Section("Music") {
+                LabeledContent("React to Music") {
+                    Slider(value: Binding(get: { studio.document.music },
+                                          set: { value in studio.edit { $0.music = value } }), in: 0...1)
+                }
+                .help("Move with whatever your Mac is playing: the bass kicks, glow pulses and motion gets livelier. macOS asks once for permission to listen.")
+                if studio.document.music > 0 { MusicMeter() }
+            }
             Section("Pointer") {
                 LabeledContent("Light") {
                     Slider(value: Binding(get: { studio.document.pointer.light },
@@ -589,6 +598,42 @@ private struct InspectorPanel: View {
             Slider(value: Binding(get: { studio.document.grade[keyPath: keyPath] },
                                   set: { new in studio.edit { $0.grade[keyPath: keyPath] = new } }), in: 0.5...1.5)
         }
+    }
+}
+
+/// What the scene hears right now, so it's clear whether music is reaching it.
+private struct MusicMeter: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TimelineView(.animation(minimumInterval: 1 / 20)) { _ in
+                let levels = MusicListener.shared.levels
+                HStack(spacing: 10) {
+                    bar("Bass", levels.bass)
+                    bar("Mid", levels.mid)
+                    bar("Treble", levels.treble)
+                }
+            }
+            Text("Hearing nothing while music plays? Allow Ikigai in System Settings › Privacy & Security › Screen & System Audio Recording.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.screen3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func bar(_ title: String, _ level: Float) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { proxy in
+                Capsule().fill(Theme.house3)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Theme.screen2).frame(width: proxy.size.width * CGFloat(min(max(level, 0), 1)))
+                    }
+            }
+            .frame(height: 5)
+            Text(title).font(.system(size: 11)).foregroundStyle(Theme.screen3)
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue("\(Int(level * 100)) percent")
     }
 }
 
