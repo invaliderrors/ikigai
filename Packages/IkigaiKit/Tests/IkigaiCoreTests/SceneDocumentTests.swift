@@ -94,6 +94,13 @@ struct SceneDocumentTests {
         #expect(SceneDocument.Shows.night.visibility(daylight: 0.25) == 0.75)
     }
 
+    @Test func aDaySkyUnderANightSkyCrossFadesWithoutDippingToBlack() {
+        // Mid-dusk the night sky is half in. The day sky under it stays solid, so the mix is half and half.
+        #expect(SceneDocument.Shows.opacities([.day, .night, .day, .always], daylight: 0.5) == [1, 0.5, 0.5, 1])
+        // With no replacement above it, a day-only bottom layer still fades.
+        #expect(SceneDocument.Shows.opacities([.day, .always], daylight: 0.25) == [0.25, 1])
+    }
+
     @Test func placementMatchesTheRenderer() {
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         #expect(SceneDocument.Layer.placed(whole, x: 0, y: 0, scale: 1, depth: 0) == whole)

@@ -58,6 +58,17 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             case .night: 1 - daylight
             }
         }
+
+        /// Every layer's opacity at a daylight level, back to front. Two layers fading over the black behind a
+        /// scene would dip toward black mid-fade, so a bottom layer with a replacement above it (a day sky under
+        /// a night sky) stays solid and only the replacement fades, which makes a true cross-fade.
+        public static func opacities(_ layers: [Shows], daylight: Double) -> [Double] {
+            var opacities = layers.map { $0.visibility(daylight: daylight) }
+            if let bottom = layers.first, bottom != .always, layers.dropFirst().contains(where: { $0 != .always && $0 != bottom }) {
+                opacities[0] = 1
+            }
+            return opacities
+        }
     }
 
     /// 1 in full daylight, 0 at night, easing over 90 minutes from 6:00 at dawn and from 18:00 at dusk.

@@ -218,8 +218,8 @@ public struct AlphaMap: Sendable {
         let nightTone = SIMD2<Float>(1, 1) + (night - SIMD2<Float>(1, 1)) * Float(1 - daylight)
 
         var current: MTLRenderPipelineState?  // switch state only when it changes
-        for layer in layers where !layer.bounds.isEmpty {
-            let opacity = Float(layer.shows.visibility(daylight: daylight))
+        let opacities = SceneDocument.Shows.opacities(layers.map(\.shows), daylight: daylight)
+        for (layer, opacity) in zip(layers, opacities.map(Float.init)) where !layer.bounds.isEmpty {
             guard opacity > 0.002 else { continue }  // a day layer at night, or the other way round
             let b = layer.bounds
             var uniforms = LayerUniforms(bounds: SIMD4(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)),
