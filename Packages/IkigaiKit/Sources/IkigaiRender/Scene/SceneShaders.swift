@@ -26,13 +26,15 @@ enum SceneShaders {
         float2 tone;       // brightness and saturation multipliers for the time of day; 1 leaves it as it is
     };
 
-    struct PointerUniforms {
+    // What's the same for every layer in a frame: the pointer and the music.
+    struct FrameUniforms {
         float2 position;   // the pointer on this view, 0...1, y down
         float light;       // 0...1, already faded in or out
         float aspect;      // width / height
         float2 viewport;   // drawable size in pixels
         int rippleCount;
         float4 ripples[4]; // x, y (0...1, y down), age in seconds, unused
+        float4 music;      // bass, mid, treble (0...1, smoothed), and how strongly the scene follows them
     };
 
     struct ParticleUniforms {
@@ -48,30 +50,34 @@ enum SceneShaders {
 
     // A quad covering only the layer's visible part, placed and sized, enlarged by overscan and shifted by
     // parallax. SceneDocument.Layer.placed is the same placement on the CPU (the Studio's outline).
-    vertex VOut layer_vertex(uint vid [[vertex_id]], constant LayerUniforms &u [[buffer(0)]]) {
+    // With music, the bass gives nearer layers a small zoom kick; growing never shows an edge.
+    vertex VOut layer_vertex(uint vid [[vertex_id]], constant LayerUniforms &u [[buffer(0)]], constant FrameUniforms &p [[buffer(1)]]) {
         float2 uv = float2((vid & 1) ? u.bounds.z : u.bounds.x, (vid & 2) ? u.bounds.w : u.bounds.y);
         float2 clip = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+        float kick = 1.0 + p.music.x * p.music.w * 0.025 * u.depth;
         VOut out;
-        out.position = float4(clip * u.overscan * u.scale + float2(u.offset.x, -u.offset.y) * 2.0 - u.parallax * u.depth * 0.03, 0.0, 1.0);
+        out.position = float4(clip * u.overscan * u.scale * kick + float2(u.offset.x, -u.offset.y) * 2.0 - u.parallax * u.depth * 0.03, 0.0, 1.0);
         out.uv = uv;
         out.tint = float4(1.0);
         return out;
     }
 
     // Textures are premultiplied; the mask's red channel scales the effect per pixel.
-    float4 moved(float2 uv, constant LayerUniforms &u, texture2d<float> image, texture2d<float> mask) {
+    // `energy` scales how far the effects move: 1 normally, more when the music is busy.
+    float4 moved(float2 uv, constant LayerUniforms &u, texture2d<float> image, texture2d<float> mask, float energy) {
         if (u.effect == 0) { return image.sample(linearClamp, uv); }  // no mask read for plain layers
         float m = mask.sample(linearClamp, uv).r;
+        float e = m * energy;
         if (u.effect == 1) {        // sway: stronger toward the top, like branches over a fixed trunk
-            uv.x += sin(uv.y * 14.0 + u.time * 1.3) * 0.006 * m * (1.0 - uv.y);
+            uv.x += sin(uv.y * 14.0 + u.time * 1.3) * 0.006 * e * (1.0 - uv.y);
         } else if (u.effect == 2) { // water ripple: small sums of waves
             float2 wave = float2(sin(uv.y * 90.0 + u.time * 2.1) + sin(uv.x * 37.0 - u.time * 1.2),
                                  cos(uv.x * 71.0 + u.time * 1.7));
-            uv += wave * 0.0022 * m;
+            uv += wave * 0.0022 * e;
         } else if (u.effect == 3) { // wave: a slow vertical swell travelling sideways, like cloth or tall grass
-            uv.y += sin(uv.x * 9.0 + u.time * 1.4) * 0.008 * m;
+            uv.y += sin(uv.x * 9.0 + u.time * 1.4) * 0.008 * e;
         } else if (u.effect == 4) { // shake: fine jitter, like heat haze
-            uv += float2(sin(u.time * 37.0 + uv.y * 50.0), cos(u.time * 29.0 + uv.x * 45.0)) * 0.0015 * m;
+            uv += float2(sin(u.time * 37.0 + uv.y * 50.0), cos(u.time * 29.0 + uv.x * 45.0)) * 0.0015 * e;
         } else if (u.effect == 5) { // scroll: drift sideways and wrap, for clouds or fog; the mask sets the speed
             uv.x = fract(uv.x + u.time * 0.008 * (0.25 + m));
             return image.sample(linearRepeatX, uv);
@@ -81,7 +87,7 @@ enum SceneShaders {
 
     // How far the click ripples push this point of the screen, in screen fractions. Each is a ring that travels
     // outward and dies away; distances are measured in screen heights so rings stay round on wide screens.
-    float2 ripple_offset(constant PointerUniforms &p, float2 s) {
+    float2 ripple_offset(constant FrameUniforms &p, float2 s) {
         float2 offset = float2(0.0);
         for (int i = 0; i < p.rippleCount; i++) {
             float4 r = p.ripples[i];
@@ -96,7 +102,7 @@ enum SceneShaders {
     }
 
     // A soft light around the pointer: brightens what's there, and lifts dark parts a little so it shows at night.
-    float4 lit(float4 c, constant PointerUniforms &p, float2 s) {
+    float4 lit(float4 c, constant FrameUniforms &p, float2 s) {
         float2 d = (s - p.position) * float2(p.aspect, 1.0);
         float l = p.light * exp(-dot(d, d) * 18.0);
         c.rgb = c.rgb * (1.0 + 0.6 * l) + c.a * l * 0.05 * float3(1.0, 0.94, 0.85);
@@ -104,23 +110,23 @@ enum SceneShaders {
     }
 
     fragment float4 layer_fragment(VOut in [[stage_in]], constant LayerUniforms &u [[buffer(0)]],
-                                   constant PointerUniforms &p [[buffer(1)]],
+                                   constant FrameUniforms &p [[buffer(1)]],
                                    texture2d<float> image [[texture(0)]], texture2d<float> mask [[texture(1)]]) {
         float2 s = in.position.xy / p.viewport;  // this pixel on screen, 0...1, y down
         float2 uv = in.uv;
         // A layer's picture spans overscan × scale screens, so a screen-sized push is smaller in its picture.
         if (p.rippleCount > 0) { uv += ripple_offset(p, s) / (u.overscan * u.scale); }
-        float4 c = moved(uv, u, image, mask);
+        float4 c = moved(uv, u, image, mask, 1.0 + (p.music.y + p.music.z) * p.music.w * 0.75);
         if (u.tone.y != 1.0) { c.rgb = mix(float3(dot(c.rgb, float3(0.2126, 0.7152, 0.0722))), c.rgb, u.tone.y); }
         c.rgb *= u.tone.x;
         c *= u.opacity;  // premultiplied, so fading scales every channel
         return p.light > 0.0 ? lit(c, p, s) : c;
     }
 
-    // A pre-blurred copy of the layer, added on top with a slow pulse.
+    // A pre-blurred copy of the layer, added on top with a slow pulse, or pulsing with the bass when there's music.
     fragment float4 glow_fragment(VOut in [[stage_in]], constant LayerUniforms &u [[buffer(0)]],
-                                  texture2d<float> glow [[texture(0)]]) {
-        float pulse = 0.85 + 0.15 * sin(u.time * 1.2);
+                                  constant FrameUniforms &p [[buffer(1)]], texture2d<float> glow [[texture(0)]]) {
+        float pulse = mix(0.85 + 0.15 * sin(u.time * 1.2), 0.6 + 0.8 * p.music.x, p.music.w);
         return glow.sample(linearClamp, in.uv) * u.glow * pulse * u.opacity * u.tone.x;
     }
 
