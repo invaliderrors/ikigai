@@ -8,6 +8,7 @@ Packages/IkigaiKit/       Engine, as a local Swift package
   IkigaiCore              Manifest, package format, library storage. No AppKit; fully tested.
   IkigaiRender   (Ph. 1)  Video and web players, previews; the Metal scene renderer joins in Phase 2
   IkigaiDesktop  (Ph. 1)  Desktop windows, displays/Spaces/power monitoring (decisions via IkigaiCore's PausePolicy)
+  IkigaiAudio    (Ph. 4)  Listening to what the Mac plays (Core Audio tap, FFT) for scenes that move with music
 project.yml               XcodeGen spec; the .xcodeproj is generated and not committed
 ```
 
@@ -127,9 +128,10 @@ A scene wallpaper's manifest entry is a `scene.json` next to its images:
 - **Particles:** `particleStyle` is `snow`, `rain`, `dust`, `petals` or `embers`.
 - **Grade:** brightness, contrast and saturation for the whole scene, where 1 leaves the picture as it is.
 - **Time of day:** a layer's `shows` is `always`, `day` or `night`. Day and night layers cross-fade over 90 minutes from 6:00 and from 18:00. A bottom layer with a replacement above it, like a day sky under a night sky, stays solid so the fade never dips toward black. `"night": { "brightness": 0.45, "saturation": 0.6 }` is the mood the rest of the scene reaches after dark; night-only layers keep their own look. The renderer reads the clock every 30 seconds and applies both in the layer shader. The Studio can preview Day or Night; the desktop always follows the clock.
+- **Music:** `"music": 0.6` (0...1) makes the scene move with whatever the Mac is playing. `IkigaiAudio` taps the system's mixed output with a private Core Audio process tap and turns it into bass, mid and treble levels with a windowed FFT, about 23 times a second. Only levels are kept; no audio is recorded. The tap runs only while a playing scene follows music, because hosts join and leave a shared, reference-counted listener. In the shaders, bass gives nearer layers a small zoom kick and drives glow, and mid and treble make the effects move further. macOS asks once for permission to record system audio.
 - **Pointer:** `"pointer": { "light": 0.5, "ripples": true }`. `light` (0...1) is a soft light that follows the pointer. With `ripples`, a click on the bare desktop sends a ring through the picture; Reduce Motion turns ripples off. The desktop controller watches clicks with a global mouse monitor, which needs no permission, and only counts ones whose target window sits below normal windows. Both are worked out per pixel in the layer shader and cost one branch when off.
 - **What costs nothing per frame:** blur and the grade are baked into each image once at load. Glow is one extra additive draw. The effects are per-pixel and the particles are computed entirely on the GPU.
-- **Versioning:** `scene.json` has its own `version` (5 now; older files read with neutral defaults, every layer where it was made, shown always, and no pointer effects). The version is read first, so a newer file is reported as newer instead of unreadable.
+- **Versioning:** `scene.json` has its own `version` (6 now; older files read with neutral defaults, every layer where it was made, shown always, no pointer effects, and never listening to music). The version is read first, so a newer file is reported as newer instead of unreadable.
 - **Validation on load:** every image and mask must exist inside the package, every number is clamped, particles are capped at 5,000 and layers at 32. The library only lists scenes that load.
 
 ## 3D layers (Phase 8)
