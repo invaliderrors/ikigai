@@ -59,28 +59,45 @@ private struct StudioEditor: View {
         .navigationSubtitle(studio.status)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                // Toolbars hide a toggle's own label, so the words sit beside it.
                 HStack(spacing: 8) {
-                Text("Live on Desktop").font(.system(size: 12.5))
-                Toggle("Live on Desktop", isOn: Binding(
-                    get: { app.previewing == studio.wallpaperID },
-                    set: { on in
-                        guard let wallpaper = studio.wallpaper else { return }
-                        on ? app.preview(wallpaper) : app.endPreview()
-                    }))
-                .toggleStyle(.switch)
-                .labelsHidden()
+                    if showingEverywhere {
+                        // The desktop is usually hidden behind this window, so say it worked.
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                            Text("Showing on All Screens")
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.tungsten)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 30)
+                        .help("This scene is your wallpaper on every screen")
+                    } else {
+                        Toggle(isOn: Binding(
+                            get: { app.previewing == studio.wallpaperID },
+                            set: { on in
+                                guard let wallpaper = studio.wallpaper else { return }
+                                on ? app.preview(wallpaper) : app.endPreview()
+                            })) {
+                            Text("Live on Desktop")
+                        }
+                        .toggleStyle(TintedToggleStyle())
+                        .help("Try this scene on your desktop while you edit; turn it off to put back what was there")
+                        Button("Show on All Screens") {
+                            guard let wallpaper = studio.wallpaper else { return }
+                            if app.previewing == wallpaper.id { app.keepPreview() } else { app.showEverywhere(wallpaper) }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
                 }
-                .help("Try this scene on your desktop while you edit; turn it off to put back what was there")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Show on All Screens") {
-                    guard let wallpaper = studio.wallpaper else { return }
-                    if app.previewing == wallpaper.id { app.keepPreview() } else { app.showEverywhere(wallpaper) }
-                }
-                .buttonStyle(PrimaryButtonStyle())
+                .fixedSize()  // never squeezed or clipped; a narrow window moves it to the overflow menu
             }
         }
+    }
+
+    /// Kept as the wallpaper on every screen, not just tried with Live on Desktop.
+    private var showingEverywhere: Bool {
+        guard let wallpaper = studio.wallpaper, app.previewing != wallpaper.id, !app.screens.isEmpty else { return false }
+        return app.screensShowing(wallpaper).count == app.screens.count
     }
 
     private var canvas: some View {
