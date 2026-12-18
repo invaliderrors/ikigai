@@ -28,7 +28,7 @@ Each phase ends with something usable. Later phases may be reordered; earlier on
 
 - [x] First week: the renderer spike against the budgets in `docs/ARCHITECTURE.md` (passed; results there)
 - [x] Scene files (`scene.json`) and scene wallpapers on the desktop, with Dusk Lake in the starter pack
-- Metal renderer: layer stack, transforms, blend modes, opacity
+- Metal renderer: layer stack, transforms, opacity (done); blend modes
 - [x] Mouse parallax, GPU particles with presets (snow, rain, dust, petals, embers)
 - [x] Effects: wave, sway, shake, scroll, water ripple, glow, color grading, blur
 - Effect masks (painted greyscale images)
@@ -49,7 +49,7 @@ Each phase ends with something usable. Later phases may be reordered; earlier on
 ## Phase 4 — Reactive wallpapers
 
 - Audio-reactive effects: system audio tap (Core Audio) → FFT (Accelerate) → shader inputs
-- Time of day and day/night variants
+- [x] Time of day: day and night layers that cross-fade at dawn and dusk, and a night mood for the whole scene
 - [x] Cursor effects: a light that follows the pointer, ripples where the desktop is clicked
 
 ## Phase 5 — Personalization
