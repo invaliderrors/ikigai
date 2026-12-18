@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import IkigaiAudio
 import IkigaiCore
 import ImageIO
 import MetalKit
@@ -16,6 +17,9 @@ import OSLog
     private var masks: [URL?]
     private let loader: MTKTextureLoader
     private var ripples: Bool
+    private var playing = false
+    /// Whether this host is one of the music listener's users; true only while it plays a scene that follows music.
+    private var listening = false
 
     /// Nil when the scene can't be loaded or Metal isn't available; the desktop then shows nothing there.
     public convenience init?(entry: URL, package: URL) {
@@ -60,13 +64,28 @@ import OSLog
         ripples = scene.pointer.ripples
         renderer.pointerLight = Float(scene.pointer.light)
         renderer.night = Self.night(scene)
+        renderer.music = Float(scene.music)
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
         renderer.attach(to: metalView)
         metalView.isPaused = true
     }
 
+    isolated deinit {
+        if listening { MusicListener.shared.end() }
+    }
+
     public func setPlaying(_ playing: Bool) {
         metalView.isPaused = !playing
+        self.playing = playing
+        updateListening()
+    }
+
+    /// Listens to the music only while playing a scene that follows it: a paused scene costs nothing.
+    private func updateListening() {
+        let wanted = playing && renderer.music > 0
+        guard wanted != listening else { return }
+        listening = wanted
+        wanted ? MusicListener.shared.begin() : MusicListener.shared.end()
     }
 
     /// Ripples the picture where it was clicked, if the scene asks for that and Reduce Motion is off.
@@ -98,7 +117,7 @@ import OSLog
     }
 
     /// Applies an edited scene without reloading: depth, effect, glow strength, placement, particles, the
-    /// pointer effects and time of day change in place.
+    /// pointer effects, time of day and music change in place.
     /// A changed mask is loaded in place. Returns false when the edit needs other new textures (images, blur,
     /// grade, glow turned on or off, scroll's full-width bounds); the caller then builds a new host.
     public func applyLive(_ scene: SceneDocument.Resolved) -> Bool {
@@ -118,6 +137,8 @@ import OSLog
             renderer.layers[index].shows = layer.shows
         }
         renderer.night = Self.night(scene)
+        renderer.music = Float(scene.music)
+        updateListening()
         renderer.particleCount = scene.particles
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
         renderer.pointerLight = Float(scene.pointer.light)

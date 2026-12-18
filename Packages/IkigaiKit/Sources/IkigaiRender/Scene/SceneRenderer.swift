@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import IkigaiAudio
 import IkigaiCore
 import Metal
 import MetalKit
@@ -122,6 +123,8 @@ public struct AlphaMap: Sendable {
     public var pointerLight: Float = 0
     /// Brightness and saturation the scene reaches at night; 1 leaves it as it is.
     public var night = SIMD2<Float>(1, 1)
+    /// 0...1, how strongly the scene moves with the music; the host decides whether anything is listening.
+    public var music: Float = 0
     /// A fixed daylight level (1 day, 0 night) instead of the clock, for previewing in the Studio.
     public var daylightOverride: Double?
     /// Called on a Metal completion thread with each frame's GPU time in seconds.
@@ -140,6 +143,8 @@ public struct AlphaMap: Sendable {
     /// Click ripples still spreading: where (0...1, y down) and when they started.
     private var ripples: [(point: SIMD2<Float>, start: Double)] = []
     private static let rippleLife = 2.0, maxRipples = 4
+    /// Bass, mid and treble as drawn: they jump up with a beat and settle more slowly, so the scene pulses.
+    private var heard = SIMD3<Float>(0, 0, 0)
     private var clockDaylight = 1.0
     private var clockChecked = -Double.infinity
 
@@ -148,9 +153,10 @@ public struct AlphaMap: Sendable {
         var bounds: SIMD4<Float>, parallax: SIMD2<Float>, time: Float, depth: Float, overscan: Float, effect: Int32, glow: Float
         var offset: SIMD2<Float>, scale: Float, opacity: Float, tone: SIMD2<Float>
     }
-    private struct PointerUniforms {
+    private struct FrameUniforms {
         var position: SIMD2<Float>, light: Float, aspect: Float, viewport: SIMD2<Float>, rippleCount: Int32
         var ripples: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
+        var music = SIMD4<Float>(0, 0, 0, 0)
     }
     private struct ParticleUniforms {
         var parallax: SIMD2<Float>, time: Float, aspect: Float, size: Float, style: Int32
@@ -209,7 +215,8 @@ public struct AlphaMap: Sendable {
 
     public func draw(in view: MTKView) {
         updateParallax(for: view)
-        var pointerUniforms = followPointer(in: view)
+        var frame = followPointer(in: view)
+        frame.music = listen()
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
@@ -229,8 +236,9 @@ public struct AlphaMap: Sendable {
                                          opacity: opacity, tone: layer.shows == .night ? SIMD2(1, 1) : nightTone)
             if current !== pipeline { encoder.setRenderPipelineState(pipeline); current = pipeline }
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+            encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
-            encoder.setFragmentBytes(&pointerUniforms, length: MemoryLayout<PointerUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
             encoder.setFragmentTexture(layer.texture, index: 0)
             encoder.setFragmentTexture(layer.mask ?? blankMask, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
@@ -241,7 +249,9 @@ public struct AlphaMap: Sendable {
                 uniforms.bounds = SIMD4(Float(g.minX), Float(g.minY), Float(g.maxX), Float(g.maxY))
                 encoder.setRenderPipelineState(glowPipeline); current = glowPipeline
                 encoder.setVertexBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+                encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
                 encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+                encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
                 encoder.setFragmentTexture(glowTexture, index: 0)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
@@ -285,7 +295,17 @@ public struct AlphaMap: Sendable {
     }
 
     /// Where the pointer is on this view, the light faded toward on or off, and the ripples still spreading.
-    private func followPointer(in view: MTKView) -> PointerUniforms {
+    /// The music's levels, smoothed, with the scene's strength; all zero when the scene doesn't follow music.
+    private func listen() -> SIMD4<Float> {
+        guard music > 0 else { heard = .zero; return .zero }
+        let levels = MusicListener.shared.levels
+        let target = SIMD3(levels.bass, levels.mid, levels.treble)
+        let rate = SIMD3<Float>(repeating: 0.15).replacing(with: 0.6, where: target .> heard)  // fast up, slow down
+        heard += (target - heard) * rate
+        return SIMD4(heard, music)
+    }
+
+    private func followPointer(in view: MTKView) -> FrameUniforms {
         let now = CACurrentMediaTime()
         ripples.removeAll { now - $0.start > Self.rippleLife }
         var target: Float = 0
@@ -301,7 +321,7 @@ public struct AlphaMap: Sendable {
         light += (target - light) * 0.15
         if light < 0.002 { light = 0 }
         let size = view.drawableSize
-        var uniforms = PointerUniforms(position: pointer, light: light, aspect: Float(size.width / max(size.height, 1)),
+        var uniforms = FrameUniforms(position: pointer, light: light, aspect: Float(size.width / max(size.height, 1)),
                                        viewport: SIMD2(Float(size.width), Float(size.height)), rippleCount: Int32(ripples.count))
         withUnsafeMutableBytes(of: &uniforms.ripples) { slots in
             for (i, ripple) in ripples.enumerated() {

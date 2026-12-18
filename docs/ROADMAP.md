@@ -48,7 +48,7 @@ Each phase ends with something usable. Later phases may be reordered; earlier on
 
 ## Phase 4 — Reactive wallpapers
 
-- Audio-reactive effects: system audio tap (Core Audio) → FFT (Accelerate) → shader inputs
+- [x] Audio-reactive effects: system audio tap (Core Audio) → FFT (Accelerate) → shader inputs
 - [x] Time of day: day and night layers that cross-fade at dawn and dusk, and a night mood for the whole scene
 - [x] Cursor effects: a light that follows the pointer, ripples where the desktop is clicked
 

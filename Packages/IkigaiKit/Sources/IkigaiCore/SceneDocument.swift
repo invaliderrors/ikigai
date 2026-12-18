@@ -8,9 +8,10 @@ import Foundation
 ///
 /// Version 2 added wave, shake and scroll, per-layer blur and glow, the grade, and particle styles.
 /// Version 3 added each layer's position and size. Version 4 added the pointer's light and click ripples.
-/// Version 5 added time of day: layers shown by day or at night, and the scene's night mood. Older files read unchanged.
+/// Version 5 added time of day: layers shown by day or at night, and the scene's night mood. Version 6 added
+/// reacting to music. Older files read unchanged.
 public struct SceneDocument: Codable, Hashable, Sendable {
-    public static let currentVersion = 5
+    public static let currentVersion = 6
     public static let scaleRange = 0.1...4.0
     public static let maxLayers = 32
     public static let maxParticles = 5000
@@ -216,9 +217,11 @@ public struct SceneDocument: Codable, Hashable, Sendable {
     public var grade: Grade
     public var pointer: Pointer
     public var night: Night
+    /// 0...1, how strongly the scene moves with whatever the Mac is playing; 0 never listens.
+    public var music: Double
 
     public init(layers: [Layer], particles: Int = 0, particleStyle: ParticleStyle = .snow, grade: Grade = .neutral,
-                pointer: Pointer = .off, night: Night = .neutral) {
+                pointer: Pointer = .off, night: Night = .neutral, music: Double = 0) {
         self.version = Self.currentVersion
         self.layers = layers
         self.particles = particles
@@ -226,6 +229,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         self.grade = grade
         self.pointer = pointer
         self.night = night
+        self.music = music
     }
 
     public init(from decoder: Decoder) throws {
@@ -237,6 +241,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         grade = try c.decodeIfPresent(Grade.self, forKey: .grade) ?? .neutral
         pointer = try c.decodeIfPresent(Pointer.self, forKey: .pointer) ?? .off
         night = try c.decodeIfPresent(Night.self, forKey: .night) ?? .neutral
+        music = try c.decodeIfPresent(Double.self, forKey: .music) ?? 0
     }
 
     public enum Failure: Error, Equatable {
@@ -267,6 +272,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         public var grade: Grade
         public var pointer: Pointer
         public var night: Night
+        public var music: Double
     }
 
     /// Reads and validates a scene. It may come from a stranger: every referenced file must exist inside
@@ -307,6 +313,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
                         grade: Grade(brightness: grade(scene.grade.brightness), contrast: grade(scene.grade.contrast),
                                      saturation: grade(scene.grade.saturation)),
                         pointer: Pointer(light: unit(scene.pointer.light), ripples: scene.pointer.ripples),
-                        night: Night(brightness: unit(scene.night.brightness), saturation: unit(scene.night.saturation)))
+                        night: Night(brightness: unit(scene.night.brightness), saturation: unit(scene.night.saturation)),
+                        music: unit(scene.music))
     }
 }

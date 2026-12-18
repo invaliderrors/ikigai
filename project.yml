@@ -37,11 +37,15 @@ targets:
         product: IkigaiRender
       - package: IkigaiKit
         product: IkigaiDesktop
+      - package: IkigaiKit
+        product: IkigaiAudio
     scheme: {}
     # Merged with the generated Info.plist keys below; the file itself is generated, not committed.
     info:
       path: App/Info.plist
       properties:
+        # Shown when a scene that follows music first plays; Ikigai only measures loudness.
+        NSAudioCaptureUsageDescription: Scenes you set to react to music listen to what your Mac is playing. Ikigai only measures how loud it is and never records or keeps any audio.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.invaliderrors.ikigai.wallpaper
             UTTypeDescription: Ikigai Wallpaper

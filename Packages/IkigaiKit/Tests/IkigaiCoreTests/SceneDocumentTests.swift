@@ -78,6 +78,13 @@ struct SceneDocumentTests {
         #expect(old.layers[0].shows == .always && old.night == .neutral)
     }
 
+    @Test func version6ReadsMusicAndOlderScenesNeverListen() throws {
+        let scene = try library.importSceneFolder(at: try sceneFolder(#"{"version": 6, "music": 4, "layers": [{"image": "sky.png"}]}"#))
+        #expect(try SceneDocument.load(entry: scene.entryURL, package: scene.packageURL).music == 1)
+        let older = try library.importSceneFolder(at: try sceneFolder(#"{"version": 5, "layers": [{"image": "sky.png"}]}"#))
+        #expect(try SceneDocument.load(entry: older.entryURL, package: older.packageURL).music == 0)
+    }
+
     @Test func daylightFollowsTheClock() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
