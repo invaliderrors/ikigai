@@ -60,6 +60,31 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// An on/off button the size of the others: tinted while on, never filled (one fill per screen).
+struct TintedToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let on = configuration.isOn
+        Button { configuration.isOn.toggle() } label: { configuration.label }
+            .buttonStyle(Tinted(on: on))
+            .accessibilityValue(on ? "On" : "Off")
+            .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private struct Tinted: ButtonStyle {
+        let on: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: 13, weight: on ? .semibold : .medium))
+                .foregroundStyle(on ? Theme.tungsten : Theme.screen)
+                .padding(.horizontal, 13)
+                .frame(minHeight: 30)
+                .background(on ? Theme.tungstenTint : configuration.isPressed ? Theme.house4 : Theme.house3, in: .rect(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.tungsten.opacity(0.45) : Theme.line))
+        }
+    }
+}
+
 // MARK: Tags
 
 /// A removable tag. The remove button is named for VoiceOver ("Remove tag anime").
