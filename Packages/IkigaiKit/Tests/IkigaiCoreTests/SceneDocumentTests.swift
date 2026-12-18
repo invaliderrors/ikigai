@@ -64,6 +64,36 @@ struct SceneDocumentTests {
         #expect(try SceneDocument.load(entry: older.entryURL, package: older.packageURL).pointer == .off)
     }
 
+    @Test func version5ReadsDayAndNightLayersAndClampsTheNightMood() throws {
+        let folder = try sceneFolder(#"""
+            {"version": 5, "night": {"brightness": 3, "saturation": 0.4},
+             "layers": [{"image": "sky.png", "shows": "day"}, {"image": "trees.png", "shows": "night"}]}
+            """#)
+        let scene = try library.importSceneFolder(at: folder)
+        let resolved = try SceneDocument.load(entry: scene.entryURL, package: scene.packageURL)
+        #expect(resolved.layers.map(\.shows) == [.day, .night])
+        #expect(resolved.night == .init(brightness: 1, saturation: 0.4))  // night only darkens
+        let older = try library.importSceneFolder(at: try sceneFolder(#"{"version": 4, "layers": [{"image": "sky.png"}]}"#))
+        let old = try SceneDocument.load(entry: older.entryURL, package: older.packageURL)
+        #expect(old.layers[0].shows == .always && old.night == .neutral)
+    }
+
+    @Test func daylightFollowsTheClock() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        func at(_ hour: Int, _ minute: Int = 0) throws -> Double {
+            SceneDocument.daylight(at: try #require(calendar.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: hour, minute: minute))),
+                                   calendar: calendar)
+        }
+        #expect(try at(3) == 0)
+        #expect(try at(12) == 1)
+        #expect(try at(22) == 0)
+        #expect(abs(try at(6, 45) - 0.5) < 1e-9)   // halfway through dawn
+        #expect(abs(try at(18, 45) - 0.5) < 1e-9)  // halfway through dusk
+        #expect(try at(6, 30) < at(7))             // brightening, never jumping
+        #expect(SceneDocument.Shows.night.visibility(daylight: 0.25) == 0.75)
+    }
+
     @Test func placementMatchesTheRenderer() {
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         #expect(SceneDocument.Layer.placed(whole, x: 0, y: 0, scale: 1, depth: 0) == whole)

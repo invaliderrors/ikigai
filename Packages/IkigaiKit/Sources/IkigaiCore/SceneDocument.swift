@@ -8,9 +8,9 @@ import Foundation
 ///
 /// Version 2 added wave, shake and scroll, per-layer blur and glow, the grade, and particle styles.
 /// Version 3 added each layer's position and size. Version 4 added the pointer's light and click ripples.
-/// Older files read unchanged.
+/// Version 5 added time of day: layers shown by day or at night, and the scene's night mood. Older files read unchanged.
 public struct SceneDocument: Codable, Hashable, Sendable {
-    public static let currentVersion = 4
+    public static let currentVersion = 5
     public static let scaleRange = 0.1...4.0
     public static let maxLayers = 32
     public static let maxParticles = 5000
@@ -38,6 +38,37 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         case snow, rain, dust, petals, embers
     }
 
+    /// When a layer is visible. Day and night layers cross-fade at dawn and dusk.
+    public enum Shows: String, Codable, Sendable, CaseIterable {
+        case always, day, night
+
+        public var title: String {
+            switch self {
+            case .always: "Always"
+            case .day: "By Day"
+            case .night: "At Night"
+            }
+        }
+
+        /// How visible the layer is, 0...1, at a daylight level (1 is full day, 0 is night).
+        public func visibility(daylight: Double) -> Double {
+            switch self {
+            case .always: 1
+            case .day: daylight
+            case .night: 1 - daylight
+            }
+        }
+    }
+
+    /// 1 in full daylight, 0 at night, easing over 90 minutes from 6:00 at dawn and from 18:00 at dusk.
+    // shortcut: fixed dawn and dusk; use the real sunrise and sunset (needs the location) if people ask for it.
+    public static func daylight(at date: Date, calendar: Calendar = .current) -> Double {
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: date)
+        let hour = Double(parts.hour ?? 12) + Double(parts.minute ?? 0) / 60 + Double(parts.second ?? 0) / 3600
+        func ease(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
+        return ease((hour - 6) / 1.5) - ease((hour - 18) / 1.5)
+    }
+
     public struct Layer: Codable, Hashable, Sendable {
         public var image: String
         /// 0 stays still; 1 moves most with the mouse.
@@ -54,9 +85,10 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         public var y: Double
         /// Size around the screen's centre; 1 fills the screen as the picture was made.
         public var scale: Double
+        public var shows: Shows
 
         public init(image: String, depth: Double = 0, effect: Effect = .none, mask: String? = nil, blur: Double = 0, glow: Double = 0,
-                    x: Double = 0, y: Double = 0, scale: Double = 1) {
+                    x: Double = 0, y: Double = 0, scale: Double = 1, shows: Shows = .always) {
             self.image = image
             self.depth = depth
             self.effect = effect
@@ -66,6 +98,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             self.x = x
             self.y = y
             self.scale = scale
+            self.shows = shows
         }
 
         /// How much bigger than the screen a layer is drawn so parallax never shows its edge.
@@ -98,6 +131,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             x = try c.decodeIfPresent(Double.self, forKey: .x) ?? 0
             y = try c.decodeIfPresent(Double.self, forKey: .y) ?? 0
             scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 1
+            shows = try c.decodeIfPresent(Shows.self, forKey: .shows) ?? .always
         }
     }
 
@@ -119,6 +153,26 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             brightness = try c.decodeIfPresent(Double.self, forKey: .brightness) ?? 1
             contrast = try c.decodeIfPresent(Double.self, forKey: .contrast) ?? 1
+            saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 1
+        }
+    }
+
+    /// How the whole scene looks at night, reached gradually at dusk; layers shown only at night keep their own look.
+    /// 1 leaves the picture as it is.
+    public struct Night: Codable, Hashable, Sendable {
+        public var brightness: Double
+        public var saturation: Double
+
+        public static let neutral = Night()
+
+        public init(brightness: Double = 1, saturation: Double = 1) {
+            self.brightness = brightness
+            self.saturation = saturation
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            brightness = try c.decodeIfPresent(Double.self, forKey: .brightness) ?? 1
             saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 1
         }
     }
@@ -150,15 +204,17 @@ public struct SceneDocument: Codable, Hashable, Sendable {
     public var particleStyle: ParticleStyle
     public var grade: Grade
     public var pointer: Pointer
+    public var night: Night
 
     public init(layers: [Layer], particles: Int = 0, particleStyle: ParticleStyle = .snow, grade: Grade = .neutral,
-                pointer: Pointer = .off) {
+                pointer: Pointer = .off, night: Night = .neutral) {
         self.version = Self.currentVersion
         self.layers = layers
         self.particles = particles
         self.particleStyle = particleStyle
         self.grade = grade
         self.pointer = pointer
+        self.night = night
     }
 
     public init(from decoder: Decoder) throws {
@@ -169,6 +225,7 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         particleStyle = try c.decodeIfPresent(ParticleStyle.self, forKey: .particleStyle) ?? .snow
         grade = try c.decodeIfPresent(Grade.self, forKey: .grade) ?? .neutral
         pointer = try c.decodeIfPresent(Pointer.self, forKey: .pointer) ?? .off
+        night = try c.decodeIfPresent(Night.self, forKey: .night) ?? .neutral
     }
 
     public enum Failure: Error, Equatable {
@@ -191,12 +248,14 @@ public struct SceneDocument: Codable, Hashable, Sendable {
             public var x: Double
             public var y: Double
             public var scale: Double
+            public var shows: Shows
         }
         public var layers: [Layer]
         public var particles: Int
         public var particleStyle: ParticleStyle
         public var grade: Grade
         public var pointer: Pointer
+        public var night: Night
     }
 
     /// Reads and validates a scene. It may come from a stranger: every referenced file must exist inside
@@ -231,11 +290,12 @@ public struct SceneDocument: Codable, Hashable, Sendable {
         let layers = try scene.layers.map { layer in
             Resolved.Layer(image: try file(layer.image), mask: try layer.mask.map(file), depth: unit(layer.depth),
                            effect: layer.effect, blur: unit(layer.blur), glow: unit(layer.glow),
-                           x: offset(layer.x), y: offset(layer.y), scale: size(layer.scale))
+                           x: offset(layer.x), y: offset(layer.y), scale: size(layer.scale), shows: layer.shows)
         }
         return Resolved(layers: layers, particles: min(max(scene.particles, 0), maxParticles), particleStyle: scene.particleStyle,
                         grade: Grade(brightness: grade(scene.grade.brightness), contrast: grade(scene.grade.contrast),
                                      saturation: grade(scene.grade.saturation)),
-                        pointer: Pointer(light: unit(scene.pointer.light), ripples: scene.pointer.ripples))
+                        pointer: Pointer(light: unit(scene.pointer.light), ripples: scene.pointer.ripples),
+                        night: Night(brightness: unit(scene.night.brightness), saturation: unit(scene.night.saturation)))
     }
 }
