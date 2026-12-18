@@ -47,7 +47,7 @@ import OSLog
                                   mask: try layer.mask.map { try texture(try Self.cgImage(at: $0)) }, bounds: bounds,
                                   glowTexture: layer.glow > 0 ? try texture(try SceneLayer.blurred(image, radius: 40, using: images)) : nil,
                                   glow: Float(layer.glow), offset: SIMD2(Float(layer.x), Float(layer.y)), scale: Float(layer.scale),
-                                  alpha: alpha)
+                                  alpha: alpha, shows: layer.shows)
             }
             renderer = try SceneRenderer(device: device, layers: layers, particleCount: scene.particles)
             self.loader = loader
@@ -59,6 +59,7 @@ import OSLog
         masks = scene.layers.map(\.mask)
         ripples = scene.pointer.ripples
         renderer.pointerLight = Float(scene.pointer.light)
+        renderer.night = Self.night(scene)
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
         renderer.attach(to: metalView)
         metalView.isPaused = true
@@ -72,6 +73,11 @@ import OSLog
     public func pointerDown(at point: CGPoint) {
         guard ripples, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         renderer.ripple(at: point)
+    }
+
+    /// Shows the scene at a fixed daylight level (1 day, 0 night) instead of the clock's; nil follows the clock.
+    public func previewDaylight(_ daylight: Double?) {
+        renderer.daylightOverride = daylight
     }
 
     /// The part of a layer's picture with visible pixels (0...1, origin top-left), as measured at load; nil while
@@ -91,8 +97,8 @@ import OSLog
         renderer.layers[index].effect = SceneLayer.Effect(effect)
     }
 
-    /// Applies an edited scene without reloading: depth, effect, glow strength, placement, particles and the
-    /// pointer effects change in place.
+    /// Applies an edited scene without reloading: depth, effect, glow strength, placement, particles, the
+    /// pointer effects and time of day change in place.
     /// A changed mask is loaded in place. Returns false when the edit needs other new textures (images, blur,
     /// grade, glow turned on or off, scroll's full-width bounds); the caller then builds a new host.
     public func applyLive(_ scene: SceneDocument.Resolved) -> Bool {
@@ -109,7 +115,9 @@ import OSLog
             renderer.layers[index].glow = Float(layer.glow)
             renderer.layers[index].offset = SIMD2(Float(layer.x), Float(layer.y))
             renderer.layers[index].scale = Float(layer.scale)
+            renderer.layers[index].shows = layer.shows
         }
+        renderer.night = Self.night(scene)
         renderer.particleCount = scene.particles
         renderer.particleStyle = Self.styleIndex(scene.particleStyle)
         renderer.pointerLight = Float(scene.pointer.light)
@@ -122,6 +130,10 @@ import OSLog
         return ["\(g.brightness) \(g.contrast) \(g.saturation)"] + scene.layers.map {
             "\($0.image.path)|\($0.blur)|\($0.glow > 0)|\($0.effect == .scroll)"
         }
+    }
+
+    private static func night(_ scene: SceneDocument.Resolved) -> SIMD2<Float> {
+        SIMD2(Float(scene.night.brightness), Float(scene.night.saturation))
     }
 
     private static func styleIndex(_ style: SceneDocument.ParticleStyle) -> Int32 {

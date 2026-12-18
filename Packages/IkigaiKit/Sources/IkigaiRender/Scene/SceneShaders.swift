@@ -22,6 +22,8 @@ enum SceneShaders {
         float glow;        // glow intensity, for glow_fragment
         float2 offset;     // the layer's position, in fractions of the screen (y down)
         float scale;       // its size around the screen's centre
+        float opacity;     // 0...1, fading day and night layers in and out
+        float2 tone;       // brightness and saturation multipliers for the time of day; 1 leaves it as it is
     };
 
     struct PointerUniforms {
@@ -109,6 +111,9 @@ enum SceneShaders {
         // A layer's picture spans overscan × scale screens, so a screen-sized push is smaller in its picture.
         if (p.rippleCount > 0) { uv += ripple_offset(p, s) / (u.overscan * u.scale); }
         float4 c = moved(uv, u, image, mask);
+        if (u.tone.y != 1.0) { c.rgb = mix(float3(dot(c.rgb, float3(0.2126, 0.7152, 0.0722))), c.rgb, u.tone.y); }
+        c.rgb *= u.tone.x;
+        c *= u.opacity;  // premultiplied, so fading scales every channel
         return p.light > 0.0 ? lit(c, p, s) : c;
     }
 
@@ -116,7 +121,7 @@ enum SceneShaders {
     fragment float4 glow_fragment(VOut in [[stage_in]], constant LayerUniforms &u [[buffer(0)]],
                                   texture2d<float> glow [[texture(0)]]) {
         float pulse = 0.85 + 0.15 * sin(u.time * 1.2);
-        return glow.sample(linearClamp, in.uv) * u.glow * pulse;
+        return glow.sample(linearClamp, in.uv) * u.glow * pulse * u.opacity * u.tone.x;
     }
 
     // An integer hash (lowbias32). fract(sin(x)) loses precision for large x in 32-bit floats,
