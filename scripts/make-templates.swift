@@ -92,8 +92,10 @@ try template("Parallax Landscape", scene: """
   "pointer": { "light": 0.35 },
   "particles": 400,
   "particleStyle": "dust",
+  "night": { "brightness": 0.45, "saturation": 0.6 },
   "layers": [
-    { "image": "sky.png" },
+    { "image": "sky.png", "shows": "day" },
+    { "image": "night-sky.png", "shows": "night" },
     { "image": "far-hills.png", "depth": 0.1, "blur": 0.3 },
     { "image": "middle-hills.png", "depth": 0.35 },
     { "image": "foreground.png", "depth": 0.8, "effect": "sway", "mask": "foreground-mask.png" }
@@ -101,6 +103,16 @@ try template("Parallax Landscape", scene: """
 }
 """) {
     png("sky.png") { gradient($0, [0xF6D3A8, 0xA9C9E4, 0x5D8FC6], from: 500) }
+    // After dusk the day sky fades out and this one fades in; the hills dim to the scene's night mood.
+    png("night-sky.png") { c in
+        gradient(c, [0x2A3560, 0x121A3C, 0x070A1C], from: 500)
+        var r = Random(seed: 33)
+        for _ in 0..<500 {
+            let size = 1.5 + r.next() * r.next() * 4
+            c.setFillColor(color(0xFFF6E0, 0.3 + 0.7 * r.next()))
+            c.fillEllipse(in: CGRect(x: r.next() * CGFloat(W), y: 520 + r.next() * CGFloat(H - 520), width: size, height: size))
+        }
+    }
     png("far-hills.png") { ridge($0, base: 480, amplitude: 180, frequency: 5, fill: color(0x7FA7A8)) }
     png("middle-hills.png") { ridge($0, base: 260, amplitude: 160, frequency: 3, phase: 1.3, fill: color(0x4E7F67)) }
     png("foreground.png") { grass($0, fill: color(0x27452F)) }

@@ -3,8 +3,10 @@
   "pointer": { "light": 0.35 },
   "particles": 400,
   "particleStyle": "dust",
+  "night": { "brightness": 0.45, "saturation": 0.6 },
   "layers": [
-    { "image": "sky.png" },
+    { "image": "sky.png", "shows": "day" },
+    { "image": "night-sky.png", "shows": "night" },
     { "image": "far-hills.png", "depth": 0.1, "blur": 0.3 },
     { "image": "middle-hills.png", "depth": 0.35 },
     { "image": "foreground.png", "depth": 0.8, "effect": "sway", "mask": "foreground-mask.png" }
