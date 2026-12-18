@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "pointer": { "light": 0.5, "ripples": true },
   "particles": 1600,
   "particleStyle": "rain",

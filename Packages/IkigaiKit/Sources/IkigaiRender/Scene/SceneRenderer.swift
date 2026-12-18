@@ -25,10 +25,11 @@ public struct SceneLayer {
     public var scale: Float
     /// Where the picture has visible pixels, for picking it with the pointer; nil when not measured.
     public var alpha: AlphaMap?
+    public var shows: SceneDocument.Shows
 
     public init(texture: MTLTexture, depth: Float, effect: Effect = .none, mask: MTLTexture? = nil,
                 bounds: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), glowTexture: MTLTexture? = nil, glow: Float = 0,
-                offset: SIMD2<Float> = .zero, scale: Float = 1, alpha: AlphaMap? = nil) {
+                offset: SIMD2<Float> = .zero, scale: Float = 1, alpha: AlphaMap? = nil, shows: SceneDocument.Shows = .always) {
         self.texture = texture
         self.depth = depth
         self.effect = effect
@@ -39,6 +40,7 @@ public struct SceneLayer {
         self.offset = offset
         self.scale = scale
         self.alpha = alpha
+        self.shows = shows
     }
 
     /// A Gaussian-blurred copy, for depth of field and glow; done once at load, on the GPU through Core Image.
@@ -118,6 +120,10 @@ public struct AlphaMap: Sendable {
     public var particleStyle: Int32 = 0
     /// 0...1, the strength of the light that follows the pointer while it's over this view.
     public var pointerLight: Float = 0
+    /// Brightness and saturation the scene reaches at night; 1 leaves it as it is.
+    public var night = SIMD2<Float>(1, 1)
+    /// A fixed daylight level (1 day, 0 night) instead of the clock, for previewing in the Studio.
+    public var daylightOverride: Double?
     /// Called on a Metal completion thread with each frame's GPU time in seconds.
     public var onFrameCompleted: (@Sendable (_ gpuSeconds: Double) -> Void)?
 
@@ -134,11 +140,13 @@ public struct AlphaMap: Sendable {
     /// Click ripples still spreading: where (0...1, y down) and when they started.
     private var ripples: [(point: SIMD2<Float>, start: Double)] = []
     private static let rippleLife = 2.0, maxRipples = 4
+    private var clockDaylight = 1.0
+    private var clockChecked = -Double.infinity
 
     // Field order and types mirror the structs in SceneShaders.
     private struct LayerUniforms {
         var bounds: SIMD4<Float>, parallax: SIMD2<Float>, time: Float, depth: Float, overscan: Float, effect: Int32, glow: Float
-        var offset: SIMD2<Float>, scale: Float
+        var offset: SIMD2<Float>, scale: Float, opacity: Float, tone: SIMD2<Float>
     }
     private struct PointerUniforms {
         var position: SIMD2<Float>, light: Float, aspect: Float, viewport: SIMD2<Float>, rippleCount: Int32
@@ -206,14 +214,19 @@ public struct AlphaMap: Sendable {
               let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
         let time = Float(CACurrentMediaTime() - start)
+        let daylight = currentDaylight()
+        let nightTone = SIMD2<Float>(1, 1) + (night - SIMD2<Float>(1, 1)) * Float(1 - daylight)
 
         var current: MTLRenderPipelineState?  // switch state only when it changes
-        for layer in layers where !layer.bounds.isEmpty {
+        let opacities = SceneDocument.Shows.opacities(layers.map(\.shows), daylight: daylight)
+        for (layer, opacity) in zip(layers, opacities.map(Float.init)) where !layer.bounds.isEmpty {
+            guard opacity > 0.002 else { continue }  // a day layer at night, or the other way round
             let b = layer.bounds
             var uniforms = LayerUniforms(bounds: SIMD4(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY)),
                                          parallax: parallax, time: time, depth: layer.depth,
                                          overscan: Float(SceneDocument.Layer.overscan(depth: Double(layer.depth))),
-                                         effect: layer.effect.rawValue, glow: layer.glow, offset: layer.offset, scale: layer.scale)
+                                         effect: layer.effect.rawValue, glow: layer.glow, offset: layer.offset, scale: layer.scale,
+                                         opacity: opacity, tone: layer.shows == .night ? SIMD2(1, 1) : nightTone)
             if current !== pipeline { encoder.setRenderPipelineState(pipeline); current = pipeline }
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<LayerUniforms>.stride, index: 0)
@@ -249,6 +262,17 @@ public struct AlphaMap: Sendable {
         }
         buffer.present(drawable)
         buffer.commit()
+    }
+
+    /// The time of day as daylight (1 day, 0 night). The clock moves slowly, so it's read every half minute.
+    private func currentDaylight() -> Double {
+        if let daylightOverride { return daylightOverride }
+        let now = CACurrentMediaTime()
+        if now - clockChecked > 30 {
+            clockDaylight = SceneDocument.daylight(at: Date())
+            clockChecked = now
+        }
+        return clockDaylight
     }
 
     /// Eases toward the mouse's position on this view's screen; no permissions needed.

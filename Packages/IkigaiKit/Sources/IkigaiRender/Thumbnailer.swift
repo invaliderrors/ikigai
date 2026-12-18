@@ -23,14 +23,14 @@ import UniformTypeIdentifiers
         try writeJPEG(try sceneStill(scene), to: wallpaper.previewURL)
     }
 
-    /// A scene's layers stacked as they first appear, without effects or particles: a CoreGraphics composite,
+    /// A scene's layers stacked as they look by day, without effects or particles: a CoreGraphics composite,
     /// no GPU, so it can run off the main thread.
     nonisolated public static func sceneStill(_ scene: SceneDocument.Resolved, size: CGSize = size) throws -> CGImage {
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw Failure.noImage }
         context.interpolationQuality = .high
-        for layer in scene.layers {
+        for layer in scene.layers where layer.shows != .night {
             let image = try SceneHost.cgImage(at: layer.image)
             let scale = max(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
             let s = CGFloat(layer.scale)
