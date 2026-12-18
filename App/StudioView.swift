@@ -74,13 +74,29 @@ private struct StudioEditor: View {
                 .help("Try this scene on your desktop while you edit; turn it off to put back what was there")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Show on All Screens") {
-                    guard let wallpaper = studio.wallpaper else { return }
-                    if app.previewing == wallpaper.id { app.keepPreview() } else { app.showEverywhere(wallpaper) }
+                if showingEverywhere {
+                    // The desktop is usually hidden behind this window, so say it worked.
+                    Label("Showing on All Screens", systemImage: "checkmark")
+                        .labelStyle(.titleAndIcon)  // toolbars show only the icon otherwise
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.tungsten)
+                        .padding(.horizontal, 10)
+                        .help("This scene is your wallpaper on every screen")
+                } else {
+                    Button("Show on All Screens") {
+                        guard let wallpaper = studio.wallpaper else { return }
+                        if app.previewing == wallpaper.id { app.keepPreview() } else { app.showEverywhere(wallpaper) }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
                 }
-                .buttonStyle(PrimaryButtonStyle())
             }
         }
+    }
+
+    /// Kept as the wallpaper on every screen, not just tried with Live on Desktop.
+    private var showingEverywhere: Bool {
+        guard let wallpaper = studio.wallpaper, app.previewing != wallpaper.id, !app.screens.isEmpty else { return false }
+        return app.screensShowing(wallpaper).count == app.screens.count
     }
 
     private var canvas: some View {
